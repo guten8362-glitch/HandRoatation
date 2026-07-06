@@ -1,0 +1,6 @@
+{
+  "name": "PhysioMotion AI",
+  "description": "AI Powered Smart Physiotherapy & Rehabilitation Platform",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
