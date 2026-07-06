@@ -1,484 +1,367 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>PhysioTrack AI - Smart Hand Rotation Monitor</title>
-    <!-- Google Fonts -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <!-- FontAwesome Icons -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <!-- Main Styles -->
-    <link rel="stylesheet" href="styles.css?v=1.2">
-    <!-- MediaPipe Pose Dependencies -->
-    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose/pose.js" crossorigin="anonymous"></script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PhysioTrack AI — ARC Circular Rotation Tracker</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/pose.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils@0.3.1675466862/camera_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <link rel="stylesheet" href="styles.css?v=2.0">
 </head>
 <body>
-    <div class="app-container">
-        <!-- Main Device Simulator Frame -->
-        <main id="app-frame" class="mobile-frame">
-            
-            <!-- 1. LOGIN SCREEN -->
-            <section id="screen-login" class="app-screen active">
-                <div class="brand-header">
-                    <div class="logo-orb">
-                        <i class="fa-solid fa-arrows-spin logo-spin"></i>
-                    </div>
-                    <h1>PhysioTrack AI</h1>
-                    <p>Smart Upper-Limb Rehabilitation</p>
-                </div>
+  <div class="wrap">
 
-                <div class="auth-tabs">
-                    <button id="tab-patient" class="auth-tab active" onclick="switchAuthRole('patient')">Patient</button>
-                    <button id="tab-therapist" class="auth-tab" onclick="switchAuthRole('therapist')">Therapist</button>
-                </div>
+    <header>
+      <div class="brand" id="brandHome">
+        <div class="brand-mark"></div>
+        <div>
+          <h1>PhysioTrack AI — ARC</h1>
+          <p>Shared portal for patients &amp; physiotherapists</p>
+        </div>
+      </div>
+      <div class="header-right">
+        <div class="role-badge" id="roleBadge" style="display:none;">
+          <span></span>
+          <button class="switch-link" id="switchRoleBtn">Switch</button>
+        </div>
+        <div class="status-pill" id="statusPill" style="display:none;">
+          <span class="status-dot" id="statusDot"></span><span id="statusText">Camera idle</span>
+        </div>
+      </div>
+    </header>
 
-                <div class="auth-form-card">
-                    <form id="auth-form" onsubmit="handleLogin(event)">
-                        <div class="input-group">
-                            <label for="login-email"><i class="fa-regular fa-envelope"></i> Email Address</label>
-                            <input type="email" id="login-email" required placeholder="name@clinic.com" value="john.doe@email.com">
-                        </div>
-                        <div class="input-group">
-                            <label for="login-password"><i class="fa-solid fa-lock"></i> Password</label>
-                            <input type="password" id="login-password" required placeholder="••••••••" value="password123">
-                        </div>
-                        <div class="form-actions">
-                            <label class="checkbox-label">
-                                <input type="checkbox" checked> Remember Me
-                            </label>
-                            <a href="#" class="forgot-pass">Forgot Password?</a>
-                        </div>
-                        <button type="submit" class="btn btn-primary btn-block">Log In</button>
-                    </form>
-                </div>
-                
-                <div class="demo-notice">
-                    <p><i class="fa-solid fa-info-circle"></i> <b>Developer Sandbox Mode:</b> Direct local testing enabled. Click "Log In" to access sample databases offline.</p>
-                </div>
-            </section>
-
-            <!-- 2. PATIENT DASHBOARD -->
-            <section id="screen-patient-dashboard" class="app-screen hidden">
-                <header class="screen-header">
-                    <div class="user-greeting">
-                        <p class="sub-greeting">Welcome back,</p>
-                        <h2 class="user-name">John Doe</h2>
-                    </div>
-                    <button class="icon-btn-profile" onclick="logout()"><i class="fa-solid fa-right-from-bracket"></i></button>
-                </header>
-
-                <!-- Daily Progress Ring -->
-                <div class="progress-ring-card">
-                    <div class="ring-flex">
-                        <div class="svg-container">
-                            <svg class="ring-svg" viewBox="0 0 100 100">
-                                <circle class="ring-track" cx="50" cy="50" r="40" />
-                                <circle class="ring-fill" id="dashboard-progress-ring" cx="50" cy="50" r="40" stroke-dasharray="251.2" stroke-dashoffset="100" />
-                            </svg>
-                            <div class="ring-text">
-                                <span class="ring-percent" id="dashboard-percent-text">60%</span>
-                                <span class="ring-label">Today</span>
-                            </div>
-                        </div>
-                        <div class="ring-info">
-                            <h3>Arm Rotations</h3>
-                            <p>Goal: 70 total cycles</p>
-                            <span class="badge badge-success"><i class="fa-solid fa-fire"></i> 5 Day Streak</span>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Statistics Grid -->
-                <div class="stats-grid">
-                    <div class="stat-card">
-                        <div class="stat-icon icon-teal"><i class="fa-solid fa-circle-notch"></i></div>
-                        <div class="stat-details">
-                            <span class="stat-value" id="dash-full-reps">30</span>
-                            <span class="stat-title">Full Circles</span>
-                        </div>
-                    </div>
-                    <div class="stat-card">
-                        <div class="stat-icon icon-blue"><i class="fa-solid fa-chart-line"></i></div>
-                        <div class="stat-details">
-                            <span class="stat-value" id="dash-accuracy">88%</span>
-                            <span class="stat-title">Avg Accuracy</span>
-                        </div>
-                    </div>
-                    <div class="stat-card">
-                        <div class="stat-icon icon-amber"><i class="fa-solid fa-rotate-right"></i></div>
-                        <div class="stat-details">
-                            <span class="stat-value" id="dash-cw">18</span>
-                            <span class="stat-title">Clockwise</span>
-                        </div>
-                    </div>
-                    <div class="stat-card">
-                        <div class="stat-icon icon-red"><i class="fa-solid fa-rotate-left"></i></div>
-                        <div class="stat-details">
-                            <span class="stat-value" id="dash-ccw">12</span>
-                            <span class="stat-title">Anticlockwise</span>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Weekly Graph Summary -->
-                <div class="chart-card">
-                    <h4>Weekly Completion Trend</h4>
-                    <div class="chart-bars">
-                        <div class="chart-bar-col">
-                            <div class="bar-fill" style="height: 70%;"></div>
-                            <span>Mon</span>
-                        </div>
-                        <div class="chart-bar-col">
-                            <div class="bar-fill" style="height: 90%;"></div>
-                            <span>Tue</span>
-                        </div>
-                        <div class="chart-bar-col">
-                            <div class="bar-fill" style="height: 60%;"></div>
-                            <span>Wed</span>
-                        </div>
-                        <div class="chart-bar-col">
-                            <div class="bar-fill-today" style="height: 40%;"></div>
-                            <span class="today-lbl">Thu</span>
-                        </div>
-                        <div class="chart-bar-col">
-                            <div class="bar-fill empty" style="height: 5%;"></div>
-                            <span>Fri</span>
-                        </div>
-                        <div class="chart-bar-col">
-                            <div class="bar-fill empty" style="height: 5%;"></div>
-                            <span>Sat</span>
-                        </div>
-                        <div class="chart-bar-col">
-                            <div class="bar-fill empty" style="height: 5%;"></div>
-                            <span>Sun</span>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="sticky-footer">
-                    <button class="btn btn-primary btn-block" onclick="navigateTo('screen-session-setup')">
-                        <i class="fa-solid fa-play"></i> Start New Exercise
-                    </button>
-                </div>
-            </section>
-
-            <!-- 3. EXERCISE SETUP CONFIGURATION -->
-            <section id="screen-session-setup" class="app-screen hidden">
-                <header class="sub-header">
-                    <button class="back-btn" onclick="navigateTo('screen-patient-dashboard')"><i class="fa-solid fa-arrow-left"></i></button>
-                    <h3>Exercise Configuration</h3>
-                </header>
-
-                <div class="config-container">
-                    <div class="config-card">
-                        <label class="section-label">Select Arm</label>
-                        <div class="toggle-switch-group" style="flex-wrap: wrap;">
-                            <input type="radio" id="arm-auto" name="exercise-arm" value="auto" checked>
-                            <label for="arm-auto">Auto-Detect</label>
-                            
-                            <input type="radio" id="arm-both" name="exercise-arm" value="both">
-                            <label for="arm-both">Both</label>
-
-                            <input type="radio" id="arm-left" name="exercise-arm" value="left">
-                            <label for="arm-left">Left</label>
-                            
-                            <input type="radio" id="arm-right" name="exercise-arm" value="right">
-                            <label for="arm-right">Right</label>
-                        </div>
-                    </div>
-
-                    <div class="config-card">
-                        <label class="section-label">Direction</label>
-                        <div class="toggle-switch-group">
-                            <input type="radio" id="dir-auto" name="exercise-dir" value="auto" checked>
-                            <label for="dir-auto">Auto</label>
-
-                            <input type="radio" id="dir-cw" name="exercise-dir" value="clockwise">
-                            <label for="dir-cw">CW</label>
-                            
-                            <input type="radio" id="dir-ccw" name="exercise-dir" value="anticlockwise">
-                            <label for="dir-ccw">CCW</label>
-                        </div>
-                    </div>
-
-                    <div class="config-card">
-                        <label class="section-label" for="target-reps">Target Repetitions</label>
-                        <div class="reps-stepper">
-                            <button type="button" onclick="adjustReps(-1)"><i class="fa-solid fa-minus"></i></button>
-                            <span id="reps-counter-value">10</span>
-                            <button type="button" onclick="adjustReps(1)"><i class="fa-solid fa-plus"></i></button>
-                        </div>
-                    </div>
-
-                    <div class="config-card flex-between">
-                        <div>
-                            <label class="section-label font-bold">Voice Guidance</label>
-                            <p class="card-desc">Real-time coaching via audio feedback</p>
-                        </div>
-                        <div class="switch">
-                            <input type="checkbox" id="voice-assistant-toggle" checked>
-                            <span class="slider"></span>
-                        </div>
-                    </div>
-                    
-                    <div class="instructions-card">
-                        <h5><i class="fa-regular fa-lightbulb"></i> Tips for best results:</h5>
-                        <ul>
-                            <li>Position device camera at chest height, 5-8 feet away.</li>
-                            <li>Ensure your shoulder, elbow, and wrist are fully visible.</li>
-                            <li>Perform smooth, circular motions with your hand.</li>
-                        </ul>
-                    </div>
-                </div>
-
-                <div class="sticky-footer">
-                    <button class="btn btn-primary btn-block" onclick="startExerciseSession()">
-                        <i class="fa-solid fa-camera"></i> Initialize Tracking Camera
-                    </button>
-                </div>
-            </section>
-
-            <!-- 4. CAMERA MONITORING SCREEN -->
-            <section id="screen-camera-active" class="app-screen hidden">
-                <div class="camera-floating-header">
-                    <button class="exit-session-btn" onclick="confirmExitSession()"><i class="fa-solid fa-xmark"></i> End</button>
-                    <div class="session-timer"><i class="fa-regular fa-clock"></i> <span id="session-timer-text">00:00</span></div>
-                </div>
-
-                <!-- Main Camera Feed Canvas Sandbox -->
-                <div class="camera-feed-area">
-                    <video id="webcam-feed" autoplay playsinline muted style="display:none;"></video>
-                    <canvas id="camera-overlay-canvas"></canvas>
-                    
-                    <!-- Preloading/Loading State Overlay -->
-                    <div id="ai-loading-mask" class="camera-mask">
-                        <div class="spinner"></div>
-                        <p>Initializing PhysioTrack AI Engine...</p>
-                        <p class="sub-mask-info">Loading Pose keypoints model (approx. 5-8s)</p>
-                    </div>
-
-                    <!-- Standing Distance Alignment Helper Guide -->
-                    <div id="pose-alignment-helper" class="pose-helper-overlay">
-                        <div class="helper-box-outline"></div>
-                        <p><i class="fa-solid fa-person"></i> Step back until shoulder, elbow & hand fit within boundaries</p>
-                    </div>
-
-                    <!-- Movement Status Floating Notification -->
-                    <div id="movement-feedback-pill" class="feedback-badge neutral">
-                        Ready to Start
-                    </div>
-                </div>
-
-                <!-- Bottom Panel Session Metrics -->
-                <div class="session-live-panel">
-                    <div class="live-metric-row">
-                        <div class="metric-block">
-                            <span class="metric-val" id="live-reps">0/10</span>
-                            <span class="metric-lbl">Completed Reps</span>
-                        </div>
-                        <div class="divider"></div>
-                        <div class="metric-block">
-                            <span class="metric-val" id="live-angle">0°</span>
-                            <span class="metric-lbl">Current Angle</span>
-                        </div>
-                        <div class="divider"></div>
-                        <div class="metric-block">
-                            <span class="metric-val" id="live-accuracy">--</span>
-                            <span class="metric-lbl">Accuracy</span>
-                        </div>
-                        <div class="divider"></div>
-                        <div class="metric-block">
-                            <span class="metric-val" id="live-direction">--</span>
-                            <span class="metric-lbl">Dir & Arm</span>
-                        </div>
-                    </div>
-
-                    <!-- Graphic Progress Arc -->
-                    <div class="progress-bar-container">
-                        <div class="progress-bar-fill" id="live-session-progress-bar" style="width: 0%;"></div>
-                    </div>
-
-                    <div class="live-action-buttons">
-                        <button class="btn btn-secondary-outline" id="btn-toggle-camera-audio" onclick="toggleAudioFeedback()">
-                            <i class="fa-solid fa-volume-high"></i> Mute Audio
-                        </button>
-                        <button class="btn btn-primary" onclick="simulateRepCompletion()">
-                            <i class="fa-solid fa-circle-play"></i> Sim Rep
-                        </button>
-                    </div>
-                </div>
-            </section>
-
-            <!-- 5. SESSION SUMMARY REPORT -->
-            <section id="screen-session-summary" class="app-screen hidden">
-                <div class="success-banner">
-                    <div class="success-icon"><i class="fa-solid fa-circle-check"></i></div>
-                    <h3>Exercise Completed!</h3>
-                    <p>PhysioTrack AI session saved successfully</p>
-                </div>
-
-                <div class="summary-details-card">
-                    <h4>Session Statistics</h4>
-                    
-                    <div class="summary-metric-list">
-                        <div class="summary-item">
-                            <span>Total Repetitions</span>
-                            <strong id="summary-reps">10 / 10</strong>
-                        </div>
-                        <div class="summary-item">
-                            <span>Full 360° Circles</span>
-                            <strong id="summary-full-circles">8</strong>
-                        </div>
-                        <div class="summary-item">
-                            <span>Partial Movements</span>
-                            <strong id="summary-partial-circles">2</strong>
-                        </div>
-                        <div class="summary-item">
-                            <span>Mean Accuracy</span>
-                            <strong class="color-teal" id="summary-accuracy">94%</strong>
-                        </div>
-                        <div class="summary-item">
-                            <span>Active Duration</span>
-                            <strong id="summary-duration">02m 15s</strong>
-                        </div>
-                        <div class="summary-item">
-                            <span>Exercise Type</span>
-                            <strong id="summary-type">Right Arm - CW</strong>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Badges Earned Container -->
-                <div class="badges-card">
-                    <h4>Achievements Unlocked</h4>
-                    <div class="badges-row">
-                        <div class="badge-item">
-                            <div class="badge-icon gold-badge"><i class="fa-solid fa-trophy"></i></div>
-                            <span>Perfect Angle</span>
-                        </div>
-                        <div class="badge-item">
-                            <div class="badge-icon teal-badge"><i class="fa-solid fa-circle-check"></i></div>
-                            <span>Completer</span>
-                        </div>
-                        <div class="badge-item locked">
-                            <div class="badge-icon lock-badge"><i class="fa-solid fa-lock"></i></div>
-                            <span>ROM Master</span>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Therapist Notes Card Mock -->
-                <div class="notes-card">
-                    <h4>Therapist Clinical Guidance</h4>
-                    <div class="therapist-note-box">
-                        <p class="notes-text" id="summary-therapist-notes">
-                            "Excellent range of motion and tracking accuracy today. Try to keep your elbow closer to your torso in the next session to prevent compensating with shoulder rotation."
-                        </p>
-                        <span class="note-author">- Dr. Emily Carter, PT</span>
-                    </div>
-                </div>
-
-                <div class="summary-footer-actions">
-                    <button class="btn btn-secondary-outline btn-block" onclick="mockPDFDownload()">
-                        <i class="fa-solid fa-file-pdf"></i> Download PDF Clinical Report
-                    </button>
-                    <button class="btn btn-primary btn-block" onclick="navigateTo('screen-patient-dashboard')">
-                        <i class="fa-solid fa-house"></i> Return to Dashboard
-                    </button>
-                </div>
-            </section>
-
-            <!-- 6. THERAPIST DASHBOARD -->
-            <section id="screen-therapist-dashboard" class="app-screen hidden">
-                <header class="screen-header">
-                    <div class="user-greeting">
-                        <p class="sub-greeting">Therapist Portal</p>
-                        <h2 class="user-name">Dr. Emily Carter, PT</h2>
-                    </div>
-                    <button class="icon-btn-profile" onclick="logout()"><i class="fa-solid fa-right-from-bracket"></i></button>
-                </header>
-
-                <div class="search-panel">
-                    <div class="search-bar">
-                        <i class="fa-solid fa-magnifying-glass"></i>
-                        <input type="text" placeholder="Search registered patients..." id="patient-search-input">
-                    </div>
-                </div>
-
-                <!-- Patient Directory Directory List -->
-                <div class="patient-directory-list">
-                    <h4>Active Clinic Directory</h4>
-                    
-                    <!-- Patient 1 -->
-                    <div class="patient-profile-card" onclick="showPatientDetails('John Doe', 'Right Shoulder Impingement', '92% Compliance', '94% Accuracy')">
-                        <div class="patient-avatar">JD</div>
-                        <div class="patient-info-summary">
-                            <div class="patient-name-row">
-                                <h5>John Doe</h5>
-                                <span class="compliance-badge status-good">92% Compliance</span>
-                            </div>
-                            <p class="injury-summary">Right Shoulder Impingement</p>
-                            <p class="session-timestamp"><i class="fa-regular fa-clock"></i> Active: Today, 11:20 AM</p>
-                        </div>
-                        <i class="fa-solid fa-chevron-right details-arrow"></i>
-                    </div>
-
-                    <!-- Patient 2 -->
-                    <div class="patient-profile-card" onclick="showPatientDetails('Sarah Connor', 'Rotator Cuff Tear Post-Op', '75% Compliance', '82% Accuracy')">
-                        <div class="patient-avatar bg-amber">SC</div>
-                        <div class="patient-info-summary">
-                            <div class="patient-name-row">
-                                <h5>Sarah Connor</h5>
-                                <span class="compliance-badge status-warning">75% Compliance</span>
-                            </div>
-                            <p class="injury-summary">Rotator Cuff Tear Post-Op</p>
-                            <p class="session-timestamp"><i class="fa-regular fa-clock"></i> Active: 2 days ago</p>
-                        </div>
-                        <i class="fa-solid fa-chevron-right details-arrow"></i>
-                    </div>
-
-                    <!-- Patient 3 -->
-                    <div class="patient-profile-card" onclick="showPatientDetails('Bruce Wayne', 'Elbow Hyperextension rehab', '95% Compliance', '90% Accuracy')">
-                        <div class="patient-avatar bg-teal">BW</div>
-                        <div class="patient-info-summary">
-                            <div class="patient-name-row">
-                                <h5>Bruce Wayne</h5>
-                                <span class="compliance-badge status-good">95% Compliance</span>
-                            </div>
-                            <p class="injury-summary">Elbow Hyperextension Rehab</p>
-                            <p class="session-timestamp"><i class="fa-regular fa-clock"></i> Active: 3 days ago</p>
-                        </div>
-                        <i class="fa-solid fa-chevron-right details-arrow"></i>
-                    </div>
-                </div>
-
-                <!-- Clinic Analytics Summary -->
-                <div class="clinic-summary-card">
-                    <h4>Clinic Recovery Metrics</h4>
-                    <div class="clinic-grid-metrics">
-                        <div class="clinic-metric">
-                            <span class="title">Active Patients</span>
-                            <span class="value">18</span>
-                        </div>
-                        <div class="clinic-metric">
-                            <span class="title">Avg Compliance</span>
-                            <span class="value color-teal">87.3%</span>
-                        </div>
-                        <div class="clinic-metric">
-                            <span class="title">Avg Recovery Rate</span>
-                            <span class="value color-sky">+14.2% ROM</span>
-                        </div>
-                    </div>
-                </div>
-            </section>
-
-        </main>
+    <!-- ============ VIEW: ROLE GATE ============ -->
+    <div class="view active" id="view-gate">
+      <div class="gate">
+        <div>
+          <h2>Who's signing in?</h2>
+          <p>Patients run guided rotation exercises here. Therapists review progress across all their patients from any device.</p>
+        </div>
+        <div class="role-cards">
+          <div class="role-card patient" id="roleCardPatient">
+            <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.4"/><path d="M5 21c0-4 3-6.5 7-6.5s7 2.5 7 6.5"/><path d="M12 14.5v-2M9 8h6"/></svg></div>
+            <h3>I'm a Patient</h3>
+            <p>Start a shoulder circle session — the camera tracks reps automatically and saves results for your therapist.</p>
+          </div>
+          <div class="role-card therapist" id="roleCardTherapist">
+            <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="3.5" width="12" height="17" rx="2"/><path d="M9 3.5V3a1.5 1.5 0 0 1 3 0v.5M9 7h6M9 11h6M9 15h3.5"/></svg></div>
+            <h3>I'm a Therapist</h3>
+            <p>View patient rosters, session history, accuracy trends, and export reports.</p>
+          </div>
+        </div>
+      </div>
     </div>
+
+    <!-- ============ VIEW: PATIENT LOGIN ============ -->
+    <div class="view" id="view-patient-login">
+      <div class="login-card">
+        <h2>Patient sign-in</h2>
+        <p class="sub">Use the same name or ID each time so your sessions stack up in one history.</p>
+        <div class="field">
+          <label>Your Name</label>
+          <input type="text" id="patientNameInput" placeholder="e.g. Alex Rivera" autocomplete="off">
+        </div>
+        <div class="field">
+          <label>Patient ID</label>
+          <input type="text" id="patientIdInput" placeholder="auto-generated from name" autocomplete="off">
+          <div class="hint">Share this ID with your therapist so they can find your records.</div>
+        </div>
+        <div class="login-actions">
+          <button class="btn btn-primary" id="patientLoginBtn">Continue to Exercise</button>
+          <button class="btn btn-ghost" id="patientBackBtn">Back</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ VIEW: PATIENT DASHBOARD ============ -->
+    <div class="view" id="view-patient-dashboard">
+      <div class="dash-head">
+        <div>
+          <h2 id="patientGreeting">Welcome back!</h2>
+          <p>Track your physical therapy progress and start exercise sessions.</p>
+        </div>
+        <div style="display: flex; gap: 10px;">
+          <button class="btn btn-ghost" id="patientLogoutBtn">Log Out</button>
+          <button class="btn btn-primary" id="startSetupBtn">Start New Exercise</button>
+        </div>
+      </div>
+
+      <div class="patient-dash-grid">
+        <!-- Daily Goal Progress (Radial Ring) -->
+        <div class="panel goal-panel">
+          <div class="panel-title">Daily Goal Compliance</div>
+          <div class="goal-ring-wrap">
+            <svg viewBox="0 0 120 120">
+              <circle cx="60" cy="60" r="50" class="ring-bg"></circle>
+              <circle cx="60" cy="60" r="50" class="ring-fill" id="goalRingFill"></circle>
+            </svg>
+            <div class="goal-text">
+              <span id="goalPercentText">0%</span>
+              <span class="sub">Completed</span>
+            </div>
+          </div>
+          <div class="goal-details">
+            <div><span class="label">Today's Total Reps</span><b id="goalCompleted">0</b></div>
+            <div><span class="label">Target Reps Goal</span><b id="goalTarget">70</b></div>
+            <div><span class="label">Current Streak</span><b id="goalStreak">5 Days</b></div>
+          </div>
+        </div>
+
+        <!-- Weekly Progress Bar Chart -->
+        <div class="panel chart-panel">
+          <div class="panel-title">Weekly Exercise Activity</div>
+          <div class="weekly-bar-chart" id="weeklyChartWrap">
+            <!-- Rendered dynamically in JS -->
+          </div>
+        </div>
+
+        <!-- Historical Stats Overview -->
+        <div class="panel stats-panel" style="grid-column: 1 / -1;">
+          <div class="panel-title">Aggregate Summary Stats</div>
+          <div class="combined-card" style="margin-top: 10px; background: transparent; border: none; padding: 0;">
+            <div><div class="v" id="patStatSessions">0</div><div class="l">Total Sessions</div></div>
+            <div><div class="v" id="patStatFull">0</div><div class="l">Full Cycles</div></div>
+            <div><div class="v" id="patStatPartial">0</div><div class="l">Partial Cycles</div></div>
+            <div><div class="v" id="patStatAccuracy">—</div><div class="l">Average Accuracy</div></div>
+            <div><div class="v" id="patStatCw">0</div><div class="l">Clockwise</div></div>
+            <div><div class="v" id="patStatCcw">0</div><div class="l">Anti-Clockwise</div></div>
+          </div>
+        </div>
+
+        <!-- Recent Sessions List -->
+        <div class="panel list-panel" style="grid-column: 1 / -1;">
+          <div class="panel-title">Your Recent Sessions</div>
+          <div style="overflow-x: auto; margin-top: 10px;">
+            <table class="sessions-table">
+              <thead>
+                <tr>
+                  <th>Date & Time</th>
+                  <th>Duration</th>
+                  <th>Reps (L/R)</th>
+                  <th>Partials</th>
+                  <th>Incorrect</th>
+                  <th>Accuracy</th>
+                </tr>
+              </thead>
+              <tbody id="patSessionsTbody">
+                <tr><td colspan="6" style="color:var(--text-faint);text-align:center;padding:24px;">No sessions recorded yet.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="session-detail" id="patSessionDetailWrap"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ VIEW: PATIENT SETUP ============ -->
+    <div class="view" id="view-patient-setup">
+      <div class="login-card" style="max-width: 520px; margin: 40px auto;">
+        <h2>Exercise Configuration</h2>
+        <p class="sub">Configure your motion tracker settings before starting the physical exercise.</p>
+        
+        <!-- Arm Selection -->
+        <div class="field">
+          <label>Target Arm</label>
+          <div class="config-toggle-group" id="armToggleGroup">
+            <button class="toggle-item active" data-value="auto">Auto-Detect</button>
+            <button class="toggle-item" data-value="both">Both Arms</button>
+            <button class="toggle-item" data-value="left">Left Only</button>
+            <button class="toggle-item" data-value="right">Right Only</button>
+          </div>
+        </div>
+
+        <!-- Direction Selection -->
+        <div class="field" style="margin-top: 20px;">
+          <label>Rotation Direction</label>
+          <div class="config-toggle-group" id="dirToggleGroup">
+            <button class="toggle-item active" data-value="auto">Auto</button>
+            <button class="toggle-item" data-value="cw">Clockwise Only</button>
+            <button class="toggle-item" data-value="ccw">Anti-Clockwise Only</button>
+          </div>
+        </div>
+
+        <!-- Target Repetitions -->
+        <div class="field" style="margin-top: 20px;">
+          <label>Target Repetitions (per arm)</label>
+          <div class="stepper-wrap">
+            <button class="stepper-btn" id="repsDecBtn">-</button>
+            <span class="stepper-value" id="repsValText">10</span>
+            <button class="stepper-btn" id="repsIncBtn">+</button>
+          </div>
+          <div class="hint">Your daily remaining target is calculated automatically.</div>
+        </div>
+
+        <!-- Voice Guidance Switch -->
+        <div class="field" style="margin-top: 20px;">
+          <label>Tamil Audio Coaching</label>
+          <div class="switch-wrap">
+            <span class="switch-label">Enable Real-Time Tamil Feedback</span>
+            <label class="switch-control">
+              <input type="checkbox" id="tamilVoiceCheck" checked>
+              <span class="switch-slider"></span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Actions -->
+        <div class="login-actions" style="margin-top: 30px;">
+          <button class="btn btn-primary" id="startCamBtn" style="flex: 1;">Initialize Tracking Camera</button>
+          <button class="btn btn-ghost" id="setupBackBtn">Back</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ VIEW: THERAPIST LOGIN ============ -->
+    <div class="view" id="view-therapist-login">
+      <div class="login-card">
+        <h2>Therapist sign-in</h2>
+        <p class="sub">Enter your name to open the shared patient dashboard.</p>
+        <div class="field">
+          <label>Your Name</label>
+          <input type="text" id="therapistNameInput" placeholder="e.g. Dr. Rao" autocomplete="off">
+        </div>
+        <div class="login-actions">
+          <button class="btn btn-amber" id="therapistLoginBtn">Open Dashboard</button>
+          <button class="btn btn-ghost" id="therapistBackBtn">Back</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ VIEW: TRACKER (patient) ============ -->
+    <div class="view" id="view-tracker">
+      <div class="patient-topbar">
+        <div class="who">Signed in as <b id="patientWhoName">—</b> <span class="mono" id="patientWhoId" style="color:var(--text-faint);"></span></div>
+        <div id="saveNote" class="save-note">Session saved — visible on your therapist's dashboard.</div>
+      </div>
+
+      <div class="stage">
+        <div class="panel gauge-panel">
+          <div class="side-tag left"><span class="side-dot left"></span>Left Arm</div>
+          <div class="gauge-wrap" id="gaugeWrapL"></div>
+          <div style="text-align:center;"><span class="dir-badge" id="dirBadgeL">— waiting —</span></div>
+          <div class="mini-stats">
+            <div class="mini-stat"><div class="v" id="lFull">0</div><div class="l">Full</div></div>
+            <div class="mini-stat"><div class="v" id="lPartial">0</div><div class="l">Partial</div></div>
+            <div class="mini-stat"><div class="v" id="lCW">0</div><div class="l">Clockwise</div></div>
+            <div class="mini-stat"><div class="v" id="lCCW">0</div><div class="l">Anti-CW</div></div>
+            <div class="mini-stat"><div class="v" id="lBad">0</div><div class="l">Incorrect</div></div>
+            <div class="mini-stat"><div class="v" id="lAcc">—</div><div class="l">Accuracy</div></div>
+          </div>
+        </div>
+
+        <div>
+          <div class="camera-panel">
+            <div class="camera-inner">
+              <canvas id="output" width="640" height="480"></canvas>
+              <div class="camera-overlay-top">
+                <span id="topLeftLabel">LEFT: —</span>
+                <span id="topRightLabel">RIGHT: —</span>
+              </div>
+              <div class="idle-msg" id="idleMsg">
+                <p>Enable your camera to begin. Stand back so your shoulders, elbows and wrists are fully visible. Move one or both arms in full circles — no need to select an arm, it's detected automatically.</p>
+                <button class="btn btn-primary" id="startBtn">Start Camera</button>
+              </div>
+            </div>
+          </div>
+          <div class="camera-controls">
+            <button class="btn btn-stop" id="stopBtn" style="display:none;">Stop &amp; Save Session</button>
+            <button class="btn btn-ghost" id="recalBtn" style="display:none;">Recalibrate</button>
+            <button class="btn btn-ghost" id="swapBtn" title="If your left hand lights up the Right Arm panel (or vice versa), toggle this to match your camera.">&#8646; Swap Sides: <span id="swapState">ON</span></button>
+          </div>
+
+          <div class="strip">
+            <div class="cell"><div class="v mono" id="totFull">0</div><div class="l">Total Full Rotations</div></div>
+            <div class="cell"><div class="v mono" id="totPartial">0</div><div class="l">Total Partial</div></div>
+            <div class="cell"><div class="v mono" id="totCW">0</div><div class="l">Total Clockwise</div></div>
+            <div class="cell"><div class="v mono" id="totCCW">0</div><div class="l">Total Anti-Clockwise</div></div>
+            <div class="cell"><div class="v mono" id="totBad">0</div><div class="l">Incorrect Attempts</div></div>
+            <div class="cell"><div class="v mono" id="totAcc">—</div><div class="l">Overall Accuracy</div></div>
+            <div class="cell"><div class="v mono" id="totTime">00:00</div><div class="l">Session Duration</div></div>
+            <div class="cell"><div class="v mono" id="totActive">—</div><div class="l">Active Arm(s)</div></div>
+          </div>
+        </div>
+
+        <div class="panel gauge-panel">
+          <div class="side-tag right"><span class="side-dot right"></span>Right Arm</div>
+          <div class="gauge-wrap" id="gaugeWrapR"></div>
+          <div style="text-align:center;"><span class="dir-badge" id="dirBadgeR">— waiting —</span></div>
+          <div class="mini-stats">
+            <div class="mini-stat"><div class="v" id="rFull">0</div><div class="l">Full</div></div>
+            <div class="mini-stat"><div class="v" id="rPartial">0</div><div class="l">Partial</div></div>
+            <div class="mini-stat"><div class="v" id="rCW">0</div><div class="l">Clockwise</div></div>
+            <div class="mini-stat"><div class="v" id="rCCW">0</div><div class="l">Anti-CW</div></div>
+            <div class="mini-stat"><div class="v" id="rBad">0</div><div class="l">Incorrect</div></div>
+            <div class="mini-stat"><div class="v" id="rAcc">—</div><div class="l">Accuracy</div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="summary" id="summary">
+        <div class="summary-head">
+          <h2>Session Summary</h2>
+          <div style="display: flex; gap: 8px;">
+            <button class="btn btn-ghost" id="trackerDashboardBtn">Go to Dashboard</button>
+            <button class="btn btn-primary" id="pdfBtn">Download PDF Report</button>
+          </div>
+        </div>
+        <div class="summary-grid" id="summaryGrid"></div>
+      </div>
+    </div>
+
+    <!-- ============ VIEW: THERAPIST DASHBOARD ============ -->
+    <div class="view" id="view-dashboard">
+      <div class="dash-head">
+        <div>
+          <h2>Patient Roster</h2>
+          <p>Signed in as <b id="therapistWhoName" class="mono"></b> · <span id="patientCount">0</span> patients on record</p>
+        </div>
+        <button class="btn btn-ghost" id="refreshDashBtn">Refresh</button>
+      </div>
+      <div id="patientGridWrap"></div>
+    </div>
+
+    <!-- ============ VIEW: PATIENT DETAIL (therapist) ============ -->
+    <div class="view" id="view-detail">
+      <button class="detail-back" id="detailBackBtn">&larr; Back to roster</button>
+      <div class="detail-head">
+        <div>
+          <h2 id="detailName">—</h2>
+          <div class="pid mono" id="detailId">—</div>
+        </div>
+        <div id="detailStats" style="display:flex;gap:10px;flex-wrap:wrap;"></div>
+      </div>
+
+      <div class="panel trend-panel">
+        <div class="panel-title">Accuracy Trend</div>
+        <div id="trendChart"></div>
+      </div>
+
+      <div class="panel notes-panel" style="margin-bottom:20px;">
+        <div class="panel-title">Therapist Notes</div>
+        <textarea id="notesInput" placeholder="Progress notes, cues for next session, range-of-motion concerns…"></textarea>
+        <div style="margin-top:10px;display:flex;align-items:center;gap:12px;">
+          <button class="btn btn-ghost" id="saveNotesBtn">Save Notes</button>
+          <span class="notes-saved" id="notesSaved">Saved.</span>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-title">Session History</div>
+        <table class="sessions-table" id="sessionsTable">
+          <thead><tr><th>Date</th><th>Duration</th><th>Full (L/R)</th><th>Partial</th><th>Incorrect</th><th>Accuracy</th></tr></thead>
+          <tbody id="sessionsTbody"></tbody>
+        </table>
+        <div id="sessionDetailWrap" class="session-detail"></div>
+      </div>
+    </div>
+
+    <footer>All motion tracking runs locally in your browser via MediaPipe Pose — no video ever leaves your device. Session summaries are the only data stored.</footer>
+  </div>
+
+  <script src="app.js?v=2.0"></script>
 </body>
-<!-- Core JS Application Logic -->
-<script src="app.js"></script>
 </html>

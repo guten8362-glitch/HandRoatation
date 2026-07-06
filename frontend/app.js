@@ -1,663 +1,1432 @@
-// PhysioTrack AI - Core Frontend Logic
-
-// App State
-let currentState = {
-    role: 'patient', // 'patient' or 'therapist'
-    currentUser: { name: 'John Doe', email: 'john.doe@email.com' },
-    targetReps: 10,
-    completedReps: 0,
-    fullCircles: 0,
-    partialCircles: 0,
-    sessionAccuracy: 0,
-    accuraciesList: [],
-    sessionSeconds: 0,
-    timerInterval: null,
-    voiceEnabled: true,
-    selectedArm: 'right', // 'left' or 'right'
-    selectedDirection: 'clockwise', // 'clockwise' or 'anticlockwise'
-    audioMuted: false,
-    
-    // AI Tracking State
-    poseTrackingActive: false,
-    accumulatedAngle: { left: 0, right: 0 },
-    lastAngle: { left: null, right: null },
-    expectedForearmRadius: { left: null, right: null },
-    isCalibrated: false,
-    isSimulationMode: false,
-    simAngle: 0,
-    detectedDirection: { left: 'pending', right: 'pending' },
-    notifiedHalf: { left: false, right: false }
+/* =========================================================================
+   TAMIL SPEECH SYNTHESIS / COACHING SYSTEM
+   ========================================================================= */
+const TAMIL_PROMPTS = {
+  welcome: "வளைய சுழற்சி கண்காணிப்பு கருவிக்கு உங்களை வரவேற்கிறோம்.",
+  roleGate: "தொடர உங்கள் பங்கைத் தேர்ந்தெடுக்கவும்.",
+  patientLogin: "நோயாளி உள்நுழைவு செய்யப்பட்டுள்ளது.",
+  therapistLogin: "சிகிச்சையாளர் உள்நுழைவு செய்யப்பட்டுள்ளது.",
+  cameraIdle: "கேமரா தயாராக உள்ளது.",
+  cameraStart: "கேமரா ஆன் செய்யப்பட்டுள்ளது. தயவுசெய்து பின்னால் தள்ளி நில்லுங்கள்.",
+  holdStill: "அப்படியே அசையாமல் நில்லுங்கள். ஆரம்ப நிலையை கணக்கிடுகிறோம்.",
+  calibSuccess: "ஆரம்ப நிலை பூட்டப்பட்டது. பயிற்சியை சுற்றத் தொடங்குங்கள்.",
+  repCWComplete: "வளஞ்சுழி சுற்று வெற்றிகரமாக முடிந்தது.",
+  repCCWComplete: "இடஞ்சுழி சுற்று வெற்றிகரமாக முடிந்தது.",
+  repPartial: "பாதி சுற்று மட்டுமே முடிந்தது.",
+  repIncorrect: "தவறான முறை. கையை வட்ட வடிவமாக மட்டுமே சுற்றவும்.",
+  directionChanged: "திசை மாறிவிட்டது. மீண்டும் சுற்றவும்.",
+  armNotDetected: "கை அடையாளம் காணப்படவில்லை. கேமராவின் முன் நில்லுங்கள்.",
+  sessionSaved: "பயிற்சி முடிந்தது. உங்கள் விவரங்கள் சேமிக்கப்பட்டது.",
+  recalibrating: "மீண்டும் கணக்கிடப்படுகிறது.",
+  countFull: (n) => `சுற்று ${n} முடிந்தது. அருமை!`
 };
 
-// DOM Elements
-let videoElement, canvasElement, canvasCtx;
-let cameraInstance = null;
-let poseInstance = null;
+// Ensure voices are loaded on voiceschanged event
+if (typeof window !== 'undefined' && window.speechSynthesis) {
+  window.speechSynthesis.getVoices();
+  if (window.speechSynthesis.onvoiceschanged !== undefined) {
+    window.speechSynthesis.onvoiceschanged = () => window.speechSynthesis.getVoices();
+  }
+}
 
-// Speech Synthesis Helper
 function speak(text) {
-    if (!currentState.voiceEnabled || currentState.audioMuted) return;
-    const synth = window.speechSynthesis;
-    if (!synth) return;
-    if (synth.speaking) synth.cancel();
-    
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.rate = 1.05;
-    utterance.pitch = 1.05;
-    
-    // Find a nice natural English voice if possible
-    const voices = synth.getVoices();
-    const englishVoice = voices.find(v => v.lang.startsWith('en') && v.name.includes('Google'));
-    if (englishVoice) utterance.voice = englishVoice;
-    
-    synth.speak(utterance);
+  if (!configTamilVoice) return;
+  const synth = window.speechSynthesis;
+  if (!synth) return;
+  if (synth.speaking) {
+    synth.cancel();
+  }
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.lang = 'ta-IN';
+  utterance.rate = 0.95; // Slightly slower for Tamil pronunciation clarity
+  utterance.pitch = 1.0;
+
+  const voices = synth.getVoices();
+  const tamilVoice = voices.find(v => v.lang.startsWith('ta'));
+  if (tamilVoice) {
+    utterance.voice = tamilVoice;
+  }
+  synth.speak(utterance);
 }
 
-// Navigation Function
-function navigateTo(screenId) {
-    // Hide all screens
-    document.querySelectorAll('.app-screen').forEach(screen => {
-        screen.classList.remove('active');
-        screen.classList.add('hidden');
-    });
-    
-    // Show selected screen
-    const targetScreen = document.getElementById(screenId);
-    if (targetScreen) {
-        targetScreen.classList.remove('hidden');
-        // Simple trick to trigger CSS entry animations
-        setTimeout(() => targetScreen.classList.add('active'), 50);
+/* =========================================================================
+   STORAGE ABSTRACTION
+   Uses the Claude artifact window.storage API when available (shared across
+   patient/therapist sessions). Falls back to localStorage when this file is
+   self-hosted outside that environment — note that fallback only syncs
+   within the same browser, not across devices.
+   ========================================================================= */
+const Storage = {
+  hasCloud: (typeof window !== 'undefined' && !!window.storage),
+  async get(key, shared = true) {
+    if (this.hasCloud) {
+      try { const r = await window.storage.get(key, shared); return r ? JSON.parse(r.value) : null; }
+      catch (e) { return null; }
     }
-    
-    // Stop camera tracking if navigating away from the camera screen
-    if (screenId !== 'screen-camera-active' && currentState.poseTrackingActive) {
-        stopCameraTracking();
+    try {
+      const raw = localStorage.getItem((shared ? 'shared:' : 'local:') + key);
+      return raw ? JSON.parse(raw) : null;
+    } catch (e) { return null; }
+  },
+  async set(key, value, shared = true) {
+    if (this.hasCloud) {
+      try { await window.storage.set(key, JSON.stringify(value), shared); return true; }
+      catch (e) { return false; }
     }
-    
-    // Load screen-specific setup
-    if (screenId === 'screen-patient-dashboard') {
-        renderDashboardStats();
-    }
+    try { localStorage.setItem((shared ? 'shared:' : 'local:') + key, JSON.stringify(value)); return true; }
+    catch (e) { return false; }
+  }
+};
+
+/* =========================================================================
+   CONFIG
+   ========================================================================= */
+const CFG = {
+  calibWindowMs: 700,
+  calibMoveTol: 0.025,
+  minReferenceRadius: 0.05,
+  leaveStartRatio: 0.32,
+  reversalDegPerFrame: 5,
+  reversalFrames: 4,
+  radiusTolerance: 0.5,
+  nonCircularAbortAfter: 8,
+  returnToleranceRatio: 0.45,
+  minVisibility: 0.5,
+  checkpointDeg: 30,
+};
+const LM = { LS: 11, RS: 12, LE: 13, RE: 14, LW: 15, RW: 16 };
+
+/* Handedness mapping: on most front-camera setups, the raw (unmirrored) frame
+   fed to the pose model reports anatomical sides in a way that ends up
+   crossed once the preview is mirrored for a natural selfie view — a
+   person's own left arm ends up driving the "Right Arm" panel. Default to
+   the swapped mapping (matches the mirrored view most people expect); a
+   toggle lets it be flipped back per-device if a particular camera/browser
+   behaves the other way. Preference is remembered per browser.
+   ========================================================================= */
+let handSwap = true;
+try {
+  const saved = localStorage.getItem('arc_hand_swap');
+  if (saved !== null) handSwap = saved === '1';
+} catch (e) {}
+
+function currentSideMap() {
+  return handSwap
+    ? { left: { s: LM.RS, e: LM.RE, w: LM.RW }, right: { s: LM.LS, e: LM.LE, w: LM.LW } }
+    : { left: { s: LM.LS, e: LM.LE, w: LM.LW }, right: { s: LM.RS, e: LM.RE, w: LM.RW } };
 }
 
-// Auth Role Switch
-function switchAuthRole(role) {
-    currentState.role = role;
-    document.getElementById('tab-patient').classList.toggle('active', role === 'patient');
-    document.getElementById('tab-therapist').classList.toggle('active', role === 'therapist');
-    
-    // Set default credentials for demo convenience
-    const emailInput = document.getElementById('login-email');
-    if (role === 'patient') {
-        emailInput.value = 'john.doe@email.com';
-        currentState.currentUser = { name: 'John Doe', email: 'john.doe@email.com' };
+/* =========================================================================
+   ROTATION TRACKER
+   ========================================================================= */
+class RotationTracker {
+  constructor(side) {
+    this.side = side;
+    this.state = 'idle';
+    this.calibBuffer = [];
+    this.referenceAngle = null;
+    this.referenceRadius = null;
+    this.startPoint = null;
+    this.direction = null;
+    this.relAngle = 0;
+    this.lastRawAngle = null;
+    this.checkpointIndex = 0;
+    this.reversalStreak = 0;
+    this.badRadiusStreak = 0;
+    this.angleDeltaHistory = [];
+    this.radiusHistory = [];
+    this.timeHistory = [];
+    this.trail = [];
+    this.message = 'Waiting for arm';
+    this.currentAngleDisplay = 0;
+    this.lastSeen = 0;
+    this.stats = { full: 0, partial: 0, cw: 0, ccw: 0, incorrect: 0, accSum: 0, accCount: 0, reps: [] };
+    this.lastSpokenState = null;
+  }
+  reset(toIdle) {
+    this.state = toIdle ? 'idle' : 'calibrating';
+    this.calibBuffer = [];
+    this.direction = null;
+    this.relAngle = 0;
+    this.lastRawAngle = null;
+    this.checkpointIndex = 0;
+    this.reversalStreak = 0;
+    this.badRadiusStreak = 0;
+    this.angleDeltaHistory = [];
+    this.radiusHistory = [];
+    this.timeHistory = [];
+    this.lastSpokenState = null;
+  }
+  notVisible() {
+    this.message = 'Not detected';
+    if (Date.now() - this.lastSeen > 1200 && this.state !== 'idle') {
+      if (this.lastSpokenState !== 'notVisible') {
+        speak(TAMIL_PROMPTS.armNotDetected);
+        this.lastSpokenState = 'notVisible';
+      }
+      this.reset(true);
+    }
+  }
+  update(shoulder, wrist, now) {
+    this.lastSeen = now;
+    const dx = wrist.x - shoulder.x, dy = wrist.y - shoulder.y;
+    const radius = Math.hypot(dx, dy);
+    let rawAngle = Math.atan2(-dy, dx) * 180 / Math.PI;
+    if (rawAngle < 0) rawAngle += 360;
+
+    this.trail.push({ x: wrist.x, y: wrist.y, t: now });
+    while (this.trail.length && now - this.trail[0].t > 1600) this.trail.shift();
+
+    if (radius < CFG.minReferenceRadius && this.state === 'idle') {
+      this.message = 'Extend arm to calibrate';
+      return;
+    }
+    if (this.state === 'idle') {
+      this.state = 'calibrating';
+      this.calibBuffer = [];
+    }
+
+    if (this.state === 'calibrating') {
+      if (this.lastSpokenState !== 'calibrating') {
+        speak(TAMIL_PROMPTS.holdStill);
+        this.lastSpokenState = 'calibrating';
+      }
+      this.calibBuffer.push({ x: wrist.x, y: wrist.y, r: radius, a: rawAngle, t: now });
+      while (this.calibBuffer.length && now - this.calibBuffer[0].t > CFG.calibWindowMs) this.calibBuffer.shift();
+      if (this.calibBuffer.length > 4) {
+        const xs = this.calibBuffer.map(p => p.x), ys = this.calibBuffer.map(p => p.y);
+        const spread = Math.max(...xs) - Math.min(...xs) + Math.max(...ys) - Math.min(...ys);
+        const span = now - this.calibBuffer[0].t;
+        if (spread < CFG.calibMoveTol * 2 && span >= CFG.calibWindowMs * 0.85) {
+          this.referenceAngle = rawAngle;
+          this.referenceRadius = Math.max(radius, CFG.minReferenceRadius);
+          this.startPoint = { x: wrist.x, y: wrist.y };
+          this.state = 'locked';
+          this.message = 'Start Position Locked';
+          speak(TAMIL_PROMPTS.calibSuccess);
+          this.lastSpokenState = 'locked';
+        } else { this.message = 'Hold still to calibrate…'; }
+      } else { this.message = 'Hold still to calibrate…'; }
+      return;
+    }
+
+    if (this.state === 'locked') {
+      const dist = Math.hypot(wrist.x - this.startPoint.x, wrist.y - this.startPoint.y);
+      if (dist > this.referenceRadius * CFG.leaveStartRatio) {
+        this.state = 'tracking';
+        this.relAngle = 0;
+        this.lastRawAngle = rawAngle;
+        this.direction = null;
+        this.checkpointIndex = 0;
+        this.reversalStreak = 0;
+        this.badRadiusStreak = 0;
+        this.angleDeltaHistory = [];
+        this.radiusHistory = [radius];
+        this.timeHistory = [now];
+        this.message = 'Tracking rotation…';
+        this.lastSpokenState = 'tracking';
+      } else { this.message = 'Start Position Locked'; }
+      return;
+    }
+
+    if (this.state === 'tracking') {
+      let delta = rawAngle - this.lastRawAngle;
+      if (delta > 180) delta -= 360;
+      if (delta < -180) delta += 360;
+      this.lastRawAngle = rawAngle;
+
+      const dirSign = Math.sign(delta);
+      if (Math.abs(delta) > 1.2) {
+        if (this.direction === null) {
+          const detectedDir = delta > 0 ? 'ccw' : 'cw';
+          if (configDirection !== 'auto' && detectedDir !== configDirection) {
+            this._abortRep('direction_mismatch');
+            return;
+          }
+          this.direction = detectedDir;
+        } else {
+          const currentSign = this.direction === 'ccw' ? 1 : -1;
+          if (dirSign !== 0 && dirSign !== currentSign && Math.abs(delta) > CFG.reversalDegPerFrame * 0.4) {
+            this.reversalStreak++;
+          } else {
+            this.reversalStreak = Math.max(0, this.reversalStreak - 1);
+          }
+        }
+      }
+
+      this.relAngle += delta;
+      this.angleDeltaHistory.push(delta);
+      this.radiusHistory.push(radius);
+      this.timeHistory.push(now);
+
+      const dev = Math.abs(radius - this.referenceRadius) / this.referenceRadius;
+      if (dev > CFG.radiusTolerance) this.badRadiusStreak++; else this.badRadiusStreak = Math.max(0, this.badRadiusStreak - 1);
+
+      const absAngle = Math.abs(this.relAngle);
+      const expectedCp = Math.min(12, Math.floor(absAngle / CFG.checkpointDeg));
+      if (expectedCp > this.checkpointIndex) {
+        this.checkpointIndex = expectedCp;
+        this.message = this.checkpointIndex >= 12 ? 'Checkpoint 360°' : `Checkpoint ${this.checkpointIndex * 30}°`;
+      }
+      this.currentAngleDisplay = absAngle % 360;
+
+      if (this.reversalStreak >= CFG.reversalFrames) {
+        this._abortRep('reversal');
+        return;
+      }
+      if (this.badRadiusStreak >= CFG.nonCircularAbortAfter) {
+        this._abortRep('noncircular');
+        return;
+      }
+
+      if (absAngle >= 360) {
+        const distFromStart = Math.hypot(wrist.x - this.startPoint.x, wrist.y - this.startPoint.y);
+        if (distFromStart <= this.referenceRadius * CFG.returnToleranceRatio) {
+          this._completeRep(true);
+        } else {
+          this.message = 'Return to Starting Position';
+          this._completeRep(false);
+        }
+      }
+      return;
+    }
+  }
+  _abortRep(reason) {
+    if (reason === 'reversal' || reason === 'direction_mismatch') {
+      speak(TAMIL_PROMPTS.directionChanged);
+    } else if (this.checkpointIndex < 4) {
+      this.stats.incorrect++;
+      this.message = reason === 'noncircular' ? 'Not Circular — Incorrect Attempt' : 'Incorrect Attempt';
+      speak(TAMIL_PROMPTS.repIncorrect);
     } else {
-        emailInput.value = 'emily.carter@physio.com';
-        currentState.currentUser = { name: 'Dr. Emily Carter, PT', email: 'emily.carter@physio.com' };
+      this.stats.partial++;
+      this.message = 'Direction Changed — Restart Rotation';
+      speak(TAMIL_PROMPTS.repPartial);
     }
-}
-
-// Handle Login Form
-function handleLogin(event) {
-    event.preventDefault();
-    speak("Welcome to Physiotrack A.I.");
-    if (currentState.role === 'patient') {
-        navigateTo('screen-patient-dashboard');
+    this.reset(false);
+  }
+  _completeRep(full) {
+    const quality = this._computeQuality();
+    if (full) {
+      this.stats.full++;
+      if (this.direction === 'cw') this.stats.cw++; else this.stats.ccw++;
+      this.stats.accSum += quality.overall;
+      this.stats.accCount++;
+      this.stats.reps.push({ full: true, dir: this.direction, ...quality });
+      this.message = `Rep complete — ${this.direction === 'cw' ? 'Clockwise' : 'Anti-clockwise'}`;
+      speak(TAMIL_PROMPTS.countFull(this.stats.full));
     } else {
-        navigateTo('screen-therapist-dashboard');
+      this.stats.partial++;
+      this.stats.reps.push({ full: false, dir: this.direction, ...quality });
+      speak(TAMIL_PROMPTS.repPartial);
     }
-}
-
-// Handle Logout
-function logout() {
-    speak("Logged out");
-    navigateTo('screen-login');
-}
-
-// Adjust Target Reps
-function adjustReps(val) {
-    currentState.targetReps = Math.max(1, Math.min(50, currentState.targetReps + val));
-    document.getElementById('reps-counter-value').textContent = currentState.targetReps;
-}
-
-// Render Dashboard
-function renderDashboardStats() {
-    // Update daily ring progress offset
-    const progressFill = document.getElementById('dashboard-progress-ring');
-    const percentText = document.getElementById('dashboard-percent-text');
-    
-    // Set mock values
-    const currentCompleted = 42;
-    const target = 70;
-    const percentage = Math.round((currentCompleted / target) * 100);
-    
-    // Stroke dash-array for r=40 is 2 * PI * 40 = 251.2
-    const offset = 251.2 - (percentage / 100) * 251.2;
-    progressFill.style.strokeDashoffset = offset;
-    percentText.textContent = `${percentage}%`;
-}
-
-// Initialize Active Camera Session
-function startExerciseSession() {
-    // Read selections
-    const armRadio = document.querySelector('input[name="exercise-arm"]:checked');
-    currentState.selectedArm = armRadio ? armRadio.value : 'auto';
-    
-    const dirRadio = document.querySelector('input[name="exercise-dir"]:checked');
-    currentState.selectedDirection = dirRadio ? dirRadio.value : 'auto';
-    
-    currentState.voiceEnabled = document.getElementById('voice-assistant-toggle').checked;
-    
-    currentState.completedReps = 0;
-    currentState.fullCircles = 0;
-    currentState.partialCircles = 0;
-    currentState.accuraciesList = [];
-    currentState.sessionAccuracy = 0;
-    currentState.sessionSeconds = 0;
-    currentState.isCalibrated = false;
-    currentState.accumulatedAngle = { left: 0, right: 0 };
-    currentState.lastAngle = { left: null, right: null };
-    currentState.detectedDirection = { left: 'pending', right: 'pending' };
-    currentState.notifiedHalf = { left: false, right: false };
-    
-    navigateTo('screen-camera-active');
-    
-    // UI resets
-    document.getElementById('live-reps').textContent = `0/${currentState.targetReps}`;
-    document.getElementById('live-accuracy').textContent = '--';
-    document.getElementById('live-angle').textContent = '0°';
-    document.getElementById('live-session-progress-bar').style.width = '0%';
-    
-    // Setup camera video elements
-    videoElement = document.getElementById('webcam-feed');
-    canvasElement = document.getElementById('camera-overlay-canvas');
-    canvasCtx = canvasElement.getContext('2d');
-    
-    // Open Camera stream
-    initMediaPipePose();
-}
-
-// Initialize MediaPipe Pose Model
-function initMediaPipePose() {
-    document.getElementById('ai-loading-mask').style.opacity = '1';
-    document.getElementById('ai-loading-mask').style.pointerEvents = 'all';
-    document.getElementById('pose-alignment-helper').style.display = 'none';
-    
-    currentState.poseTrackingActive = true;
-    
-    // Initialize MediaPipe Pose constructor
-    poseInstance = new Pose({
-        locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/pose/${file}`
-    });
-    
-    poseInstance.setOptions({
-        modelComplexity: 1,
-        smoothLandmarks: true,
-        enableSegmentation: false,
-        smoothSegmentation: false,
-        minDetectionConfidence: 0.6,
-        minTrackingConfidence: 0.6
-    });
-    
-    poseInstance.onResults(onPoseResults);
-    
-    // Open webcam feed
-    navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } })
-        .then(stream => {
-            videoElement.srcObject = stream;
-            
-            // Start MediaPipe Camera utility
-            cameraInstance = new Camera(videoElement, {
-                onFrame: async () => {
-                    if (currentState.poseTrackingActive && !currentState.isSimulationMode) {
-                        await poseInstance.send({ image: videoElement });
-                    }
-                },
-                width: 640,
-                height: 480
-            });
-            cameraInstance.start()
-                .then(() => {
-                    // Hide loading mask
-                    document.getElementById('ai-loading-mask').style.opacity = '0';
-                    document.getElementById('ai-loading-mask').style.pointerEvents = 'none';
-                    document.getElementById('pose-alignment-helper').style.display = 'flex';
-                    
-                    // Voice prompt initial guidelines
-                    speak("Pose detector online. Please stand back to align your arm.");
-                    startTimer();
-                });
-        })
-        .catch(err => {
-            console.warn("Webcam access rejected, switching to Interactive Simulation Sandbox Mode:", err);
-            startSimulatorSandbox();
-        });
-}
-
-// Fallback Simulator Sandbox Mode (For restricted platforms or lack of webcams)
-function startSimulatorSandbox() {
-    currentState.isSimulationMode = true;
-    
-    // Hide loading screen
-    document.getElementById('ai-loading-mask').style.opacity = '0';
-    document.getElementById('ai-loading-mask').style.pointerEvents = 'none';
-    
-    speak("Webcam not detected. Initializing Virtual Simulator Sandbox.");
-    startTimer();
-    
-    // Run loop to render simulated arm movements
-    let lastSimTime = Date.now();
-    
-    function runSimLoop() {
-        if (!currentState.poseTrackingActive || !currentState.isSimulationMode) return;
-        
-        const now = Date.now();
-        const dt = (now - lastSimTime) / 1000.0;
-        lastSimTime = now;
-        
-        // Circular speed (clockwise vs anticlockwise)
-        const directionSign = currentState.selectedDirection === 'clockwise' ? 1 : -1;
-        currentState.simAngle += directionSign * 60 * dt; // 60 degrees per second
-        
-        if (currentState.simAngle >= 360) currentState.simAngle -= 360;
-        if (currentState.simAngle < 0) currentState.simAngle += 360;
-        
-        renderSimulatedJoints(currentState.simAngle);
-        requestAnimationFrame(runSimLoop);
-    }
-    
-    requestAnimationFrame(runSimLoop);
-}
-
-// Render Simulator Skeleton Joints
-function renderSimulatedJoints(angle) {
-    const width = canvasElement.width = canvasElement.offsetWidth || 640;
-    const height = canvasElement.height = canvasElement.offsetHeight || 480;
-    
-    canvasCtx.clearRect(0, 0, width, height);
-    
-    // Draw solid dark gray backdrop
-    canvasCtx.fillStyle = '#0F172A';
-    canvasCtx.fillRect(0, 0, width, height);
-    
-    // Joint positions: Center pivot is Elbow, shoulder is fixed anchor
-    const elbow = { x: width * 0.5, y: height * 0.5 };
-    const shoulder = { x: width * 0.5, y: height * 0.25 };
-    
-    // Wrist rotates around elbow
-    const forearmLength = height * 0.22;
-    const rad = angle * (Math.PI / 180);
-    const wrist = {
-        x: elbow.x + forearmLength * Math.cos(rad),
-        y: elbow.y + forearmLength * Math.sin(rad)
+    this.reset(false);
+    this.state = 'calibrating';
+  }
+  _computeQuality() {
+    const radiusScore = 1 - Math.min(1, this.radiusHistory.reduce((a, r) => a + Math.abs(r - this.referenceRadius) / this.referenceRadius, 0) / this.radiusHistory.length);
+    const maxErr = Math.max(...this.radiusHistory.map(r => Math.abs(r - this.referenceRadius))) / this.referenceRadius;
+    const absDeltas = this.angleDeltaHistory.map(d => Math.abs(d));
+    const meanD = absDeltas.reduce((a, b) => a + b, 0) / Math.max(1, absDeltas.length);
+    const varD = absDeltas.reduce((a, d) => a + (d - meanD) * (d - meanD), 0) / Math.max(1, absDeltas.length);
+    const smoothness = 1 - Math.min(1, Math.sqrt(varD) / Math.max(1, meanD));
+    const totalTime = (this.timeHistory[this.timeHistory.length - 1] - this.timeHistory[0]) / 1000;
+    const angularVelocity = totalTime > 0 ? 360 / totalTime : 0;
+    const overall = Math.max(0, Math.min(100, (radiusScore * 0.45 + smoothness * 0.35 + 0.2) * 100));
+    return {
+      avgRadius: this.radiusHistory.reduce((a, b) => a + b, 0) / this.radiusHistory.length,
+      maxRadiusErrorPct: maxErr * 100,
+      avgAngularVelocity: angularVelocity,
+      smoothnessPct: smoothness * 100,
+      circularityPct: radiusScore * 100,
+      trajectoryAccuracyPct: radiusScore * 100,
+      overall
     };
-    
-    // Track Quadrants/Rep Counting using the simulated angles
-    trackAngleMovement(angle, forearmLength, forearmLength, 'right');
-    
-    // Draw Guides & Overlay Skeletons
-    drawArmGuides(canvasCtx, shoulder, elbow, wrist, forearmLength, 100);
+  }
+  avgAccuracy() {
+    return this.stats.accCount ? this.stats.accSum / this.stats.accCount : null;
+  }
 }
 
-// Process Live MediaPipe Pose keypoints
-function onPoseResults(results) {
-    if (!results.poseLandmarks) return;
-    
-    const width = canvasElement.width = canvasElement.offsetWidth || 640;
-    const height = canvasElement.height = canvasElement.offsetHeight || 480;
-    
-    canvasCtx.clearRect(0, 0, width, height);
-    
-    // Mirror image drawing for webcam
-    canvasCtx.save();
-    canvasCtx.translate(width, 0);
-    canvasCtx.scale(-1, 1);
-    canvasCtx.drawImage(results.image, 0, 0, width, height);
-    canvasCtx.restore();
-    
-    let armsToProcess = [];
-    if (currentState.selectedArm === 'both') {
-        armsToProcess = ['left', 'right'];
-    } else if (currentState.selectedArm === 'auto') {
-        // Auto-detect based on wrist vertical position relative to shoulder (active arm is usually raised)
-        const leftW = results.poseLandmarks[15];
-        const rightW = results.poseLandmarks[16];
-        const leftS = results.poseLandmarks[11];
-        const rightS = results.poseLandmarks[12];
-        if (leftW && rightW && leftS && rightS) {
-            const leftDist = leftS.y - leftW.y;
-            const rightDist = rightS.y - rightW.y;
-            armsToProcess = leftDist > rightDist ? ['left'] : ['right'];
-        } else {
-            armsToProcess = ['right'];
-        }
+/* =========================================================================
+   GAUGE (SVG radar dial)
+   ========================================================================= */
+function buildGauge(container, colorHex) {
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 200 200');
+  const cx = 100, cy = 100, rOuter = 88, rInner = 68;
+  function polar(cx, cy, r, deg) { const rad = (deg - 90) * Math.PI / 180; return [cx + r * Math.cos(rad), cy + r * Math.sin(rad)]; }
+
+  const ring = document.createElementNS(NS, 'circle');
+  ring.setAttribute('cx', cx); ring.setAttribute('cy', cy); ring.setAttribute('r', rOuter);
+  ring.setAttribute('fill', 'none'); ring.setAttribute('stroke', '#202C2F'); ring.setAttribute('stroke-width', '1.5');
+  svg.appendChild(ring);
+
+  const ticks = [];
+  for (let i = 0; i < 12; i++) {
+    const deg = i * 30;
+    const [x1, y1] = polar(cx, cy, rOuter, deg);
+    const [x2, y2] = polar(cx, cy, rOuter - 10, deg);
+    const line = document.createElementNS(NS, 'line');
+    line.setAttribute('x1', x1); line.setAttribute('y1', y1); line.setAttribute('x2', x2); line.setAttribute('y2', y2);
+    line.setAttribute('stroke', '#3A4C4F'); line.setAttribute('stroke-width', '2');
+    svg.appendChild(line); ticks.push(line);
+  }
+
+  const circumference = 2 * Math.PI * rInner;
+  const track = document.createElementNS(NS, 'circle');
+  track.setAttribute('cx', cx); track.setAttribute('cy', cy); track.setAttribute('r', rInner);
+  track.setAttribute('fill', 'none'); track.setAttribute('stroke', '#1A2426'); track.setAttribute('stroke-width', '5');
+  svg.appendChild(track);
+
+  const progress = document.createElementNS(NS, 'circle');
+  progress.setAttribute('cx', cx); progress.setAttribute('cy', cy); progress.setAttribute('r', rInner);
+  progress.setAttribute('fill', 'none'); progress.setAttribute('stroke', colorHex);
+  progress.setAttribute('stroke-width', '5'); progress.setAttribute('stroke-linecap', 'round');
+  progress.setAttribute('transform', `rotate(-90 ${cx} ${cy})`);
+  progress.setAttribute('stroke-dasharray', `0 ${circumference}`);
+  progress.style.transition = 'stroke-dasharray .08s linear';
+  svg.appendChild(progress);
+
+  const [sx, sy] = polar(cx, cy, rOuter, 0);
+  const startDot = document.createElementNS(NS, 'circle');
+  startDot.setAttribute('cx', sx); startDot.setAttribute('cy', sy); startDot.setAttribute('r', 3);
+  startDot.setAttribute('fill', colorHex);
+  svg.appendChild(startDot);
+
+  const needle = document.createElementNS(NS, 'line');
+  needle.setAttribute('x1', cx); needle.setAttribute('y1', cy);
+  needle.setAttribute('x2', cx); needle.setAttribute('y2', cy - rOuter + 6);
+  needle.setAttribute('stroke', colorHex); needle.setAttribute('stroke-width', '2.5'); needle.setAttribute('stroke-linecap', 'round');
+  needle.style.transition = 'transform .08s linear'; needle.style.transformOrigin = `${cx}px ${cy}px`;
+  svg.appendChild(needle);
+
+  const hub = document.createElementNS(NS, 'circle');
+  hub.setAttribute('cx', cx); hub.setAttribute('cy', cy); hub.setAttribute('r', 4); hub.setAttribute('fill', colorHex);
+  svg.appendChild(hub);
+
+  container.appendChild(svg);
+  return { svg, needle, progress, ticks, circumference };
+}
+
+function updateGauge(g, angleDeg, checkpointIndex) {
+  g.needle.style.transform = `rotate(${angleDeg}deg)`;
+  const frac = Math.min(1, checkpointIndex / 12);
+  g.progress.setAttribute('stroke-dasharray', `${frac * g.circumference} ${g.circumference}`);
+}
+
+/* =========================================================================
+   APP / ROUTER STATE
+   ========================================================================= */
+const trackerL = new RotationTracker('left');
+const trackerR = new RotationTracker('right');
+const gaugeL = buildGauge(document.getElementById('gaugeWrapL'), '#4DD8E8');
+const gaugeR = buildGauge(document.getElementById('gaugeWrapR'), '#FFB13D');
+
+let sessionStartTime = null;
+let running = false;
+let currentPatient = null;     // {id, name}
+let currentTherapist = null;   // {name}
+let configArm = 'auto'; // 'auto', 'both', 'left', 'right'
+let configDirection = 'auto'; // 'auto', 'cw', 'ccw'
+let configTargetReps = 10;
+let configTamilVoice = true;
+
+const views = ['view-gate', 'view-patient-login', 'view-patient-dashboard', 'view-patient-setup', 'view-therapist-login', 'view-tracker', 'view-dashboard', 'view-detail'];
+function showView(id) {
+  views.forEach(v => {
+    const el = document.getElementById(v);
+    if (el) el.classList.toggle('active', v === id);
+  });
+  document.getElementById('statusPill').style.display = (id === 'view-tracker') ? 'flex' : 'none';
+}
+
+function updateRoleBadge() {
+  const badge = document.getElementById('roleBadge');
+  const span = badge.querySelector('span');
+  if (currentPatient) {
+    badge.style.display = 'flex';
+    span.innerHTML = `<span class="tag patient">Patient</span> <b>${escapeHtml(currentPatient.name)}</b>`;
+  } else if (currentTherapist) {
+    badge.style.display = 'flex';
+    span.innerHTML = `<span class="tag therapist">Therapist</span> <b>${escapeHtml(currentTherapist.name)}</b>`;
+  } else {
+    badge.style.display = 'none';
+  }
+}
+
+function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function slugify(s) { return String(s).trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '') || 'patient'; }
+function initials(name) {
+  const parts = String(name).trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return '?';
+  return (parts[0][0] + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase();
+}
+
+function stopCameraIfRunning() {
+  if (running && camera) { camera.stop(); running = false; }
+  document.getElementById('statusDot').classList.remove('live');
+  document.getElementById('statusText').textContent = 'Camera idle';
+}
+
+/* ---- Navigation wiring ---- */
+document.getElementById('brandHome').addEventListener('click', goHome);
+document.getElementById('switchRoleBtn').addEventListener('click', goHome);
+function goHome() {
+  stopCameraIfRunning();
+  currentPatient = null; currentTherapist = null; currentDetailPatientId = null;
+  updateRoleBadge();
+  showView('view-gate');
+  speak(TAMIL_PROMPTS.welcome);
+}
+
+document.getElementById('roleCardPatient').addEventListener('click', () => {
+  showView('view-patient-login');
+});
+document.getElementById('roleCardTherapist').addEventListener('click', () => {
+  showView('view-therapist-login');
+});
+document.getElementById('patientBackBtn').addEventListener('click', () => showView('view-gate'));
+document.getElementById('therapistBackBtn').addEventListener('click', () => showView('view-gate'));
+
+let idManuallyEdited = false;
+document.getElementById('patientIdInput').addEventListener('input', () => { idManuallyEdited = true; });
+document.getElementById('patientNameInput').addEventListener('input', (e) => {
+  if (!idManuallyEdited) document.getElementById('patientIdInput').value = slugify(e.target.value);
+});
+
+document.getElementById('patientLoginBtn').addEventListener('click', async () => {
+  const name = document.getElementById('patientNameInput').value.trim();
+  let id = document.getElementById('patientIdInput').value.trim();
+  if (!name) { document.getElementById('patientNameInput').focus(); return; }
+  if (!id) id = slugify(name);
+  id = slugify(id);
+  currentPatient = { id, name };
+
+  const index = (await Storage.get('patients_index', true)) || [];
+  const existing = index.find(p => p.id === id);
+  if (!existing) {
+    index.push({ id, name, createdAt: Date.now(), lastSessionAt: null, sessionCount: 0, lastAccuracy: null, lastFull: 0 });
+    await Storage.set('patients_index', index, true);
+  } else if (existing.name !== name) {
+    existing.name = name;
+    await Storage.set('patients_index', index, true);
+  }
+
+  document.getElementById('patientWhoName').textContent = name;
+  document.getElementById('patientWhoId').textContent = `ID: ${id}`;
+  document.getElementById('saveNote').classList.remove('show');
+  document.getElementById('summary').classList.remove('show');
+  resetTrackerUiForNewSession();
+  updateRoleBadge();
+  await loadPatientDashboard();
+  showView('view-patient-dashboard');
+  speak(TAMIL_PROMPTS.patientLogin);
+});
+
+document.getElementById('therapistLoginBtn').addEventListener('click', async () => {
+  const name = document.getElementById('therapistNameInput').value.trim();
+  if (!name) { document.getElementById('therapistNameInput').focus(); return; }
+  currentTherapist = { name };
+  document.getElementById('therapistWhoName').textContent = name;
+  updateRoleBadge();
+  showView('view-dashboard');
+  await loadDashboard();
+  speak(TAMIL_PROMPTS.therapistLogin);
+});
+
+document.getElementById('refreshDashBtn').addEventListener('click', loadDashboard);
+document.getElementById('detailBackBtn').addEventListener('click', () => { showView('view-dashboard'); loadDashboard(); });
+
+/* =========================================================================
+   CAMERA / MEDIAPIPE
+   ========================================================================= */
+const videoEl = document.createElement('video');
+videoEl.setAttribute('playsinline', '');
+const canvas = document.getElementById('output');
+const ctx = canvas.getContext('2d');
+
+const pose = new Pose({ locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/${file}` });
+pose.setOptions({ modelComplexity: 1, smoothLandmarks: true, enableSegmentation: false, minDetectionConfidence: 0.6, minTrackingConfidence: 0.6 });
+pose.onResults(onResults);
+let camera = null;
+
+function resetTrackerUiForNewSession() {
+  trackerL.stats = { full: 0, partial: 0, cw: 0, ccw: 0, incorrect: 0, accSum: 0, accCount: 0, reps: [] };
+  trackerR.stats = { full: 0, partial: 0, cw: 0, ccw: 0, incorrect: 0, accSum: 0, accCount: 0, reps: [] };
+  trackerL.reset(true); trackerR.reset(true);
+  document.getElementById('idleMsg').style.display = 'flex';
+  document.getElementById('startBtn').textContent = 'Start Camera';
+  document.getElementById('stopBtn').style.display = 'none';
+  document.getElementById('recalBtn').style.display = 'none';
+  sessionStartTime = null;
+  updateDashboard();
+}
+
+document.getElementById('startBtn').addEventListener('click', async () => {
+  document.getElementById('idleMsg').style.display = 'none';
+  document.getElementById('stopBtn').style.display = 'inline-block';
+  document.getElementById('recalBtn').style.display = 'inline-block';
+  document.getElementById('statusDot').classList.add('live');
+  document.getElementById('statusText').textContent = 'Tracking live';
+  document.getElementById('summary').classList.remove('show');
+  document.getElementById('saveNote').classList.remove('show');
+  sessionStartTime = Date.now();
+  running = true;
+  camera = new Camera(videoEl, { onFrame: async () => { await pose.send({ image: videoEl }); }, width: 640, height: 480 });
+  camera.start();
+  speak(TAMIL_PROMPTS.cameraStart);
+});
+
+document.getElementById('recalBtn').addEventListener('click', () => {
+  trackerL.reset(true);
+  trackerR.reset(true);
+  speak(TAMIL_PROMPTS.recalibrating);
+});
+
+function setSwapUI() {
+  const state = document.getElementById('swapState');
+  if (state) state.textContent = handSwap ? 'ON' : 'OFF';
+}
+document.getElementById('swapBtn').addEventListener('click', () => {
+  handSwap = !handSwap;
+  try { localStorage.setItem('arc_hand_swap', handSwap ? '1' : '0'); } catch (e) {}
+  // a mid-rep swap would corrupt in-flight state, so reset both trackers cleanly
+  trackerL.reset(true); trackerR.reset(true);
+  setSwapUI();
+});
+setSwapUI();
+
+document.getElementById('stopBtn').addEventListener('click', async () => {
+  running = false;
+  if (camera) camera.stop();
+  document.getElementById('statusDot').classList.remove('live');
+  document.getElementById('statusText').textContent = 'Session ended';
+  document.getElementById('idleMsg').style.display = 'flex';
+  document.getElementById('startBtn').textContent = 'Restart Camera';
+  document.getElementById('stopBtn').style.display = 'none';
+  document.getElementById('recalBtn').style.display = 'none';
+
+  const record = buildSessionRecord();
+  renderSummary('summaryGrid', record);
+  document.getElementById('summary').classList.add('show');
+  await saveSession(record);
+  document.getElementById('saveNote').classList.add('show');
+  speak(TAMIL_PROMPTS.sessionSaved);
+});
+
+function onResults(results) {
+  canvas.width = results.image.width;
+  canvas.height = results.image.height;
+  ctx.save();
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.translate(canvas.width, 0); ctx.scale(-1, 1);
+  ctx.drawImage(results.image, 0, 0, canvas.width, canvas.height);
+  ctx.restore();
+
+  const lm = results.poseLandmarks;
+  const now = Date.now();
+  if (lm) {
+    const map = currentSideMap();
+    if (configArm === 'both' || configArm === 'auto' || configArm === 'left') {
+      processSide(trackerL, lm[map.left.s], lm[map.left.w], now);
     } else {
-        armsToProcess = [currentState.selectedArm];
+      trackerL.notVisible();
     }
-    
-    armsToProcess.forEach(armSide => {
-        const armIdx = armSide === 'right' ? { s: 12, e: 14, w: 16 } : { s: 11, e: 13, w: 15 };
-        const shoulderLm = results.poseLandmarks[armIdx.s];
-        const elbowLm = results.poseLandmarks[armIdx.e];
-        const wristLm = results.poseLandmarks[armIdx.w];
-        
-        if (shoulderLm && elbowLm && wristLm) {
-            // Map to Canvas pixels
-            const shoulder = { x: (1 - shoulderLm.x) * width, y: shoulderLm.y * height };
-            const elbow = { x: (1 - elbowLm.x) * width, y: elbowLm.y * height };
-            const wrist = { x: (1 - wristLm.x) * width, y: wristLm.y * height };
-            
-            // Forearm calculations
-            const dx = wrist.x - elbow.x;
-            const dy = wrist.y - elbow.y;
-            const currentLength = Math.sqrt(dx*dx + dy*dy);
-            
-            // Calibration
-            if (currentState.expectedForearmRadius[armSide] === null) {
-                currentState.expectedForearmRadius[armSide] = currentLength;
-            }
-            if (!currentState.isCalibrated) {
-                currentState.isCalibrated = true;
-                document.getElementById('pose-alignment-helper').style.display = 'none';
-                speak("System calibrated. Start rotation.");
-            }
-            
-            // Calculate Rotation Angle
-            let angle_rad = Math.atan2(dy, dx);
-            let angle_deg = angle_rad * (180 / Math.PI);
-            
-            // Fix fault count using continuous angle integration
-            trackAngleMovement(angle_deg, currentLength, currentState.expectedForearmRadius[armSide], armSide);
-            
-            // Draw Skeleton
-            drawArmGuides(canvasCtx, shoulder, elbow, wrist, currentState.expectedForearmRadius[armSide], currentState.sessionAccuracy);
-        }
+    if (configArm === 'both' || configArm === 'auto' || configArm === 'right') {
+      processSide(trackerR, lm[map.right.s], lm[map.right.w], now);
+    } else {
+      trackerR.notVisible();
+    }
+    drawSkeleton(lm, map);
+  } else { trackerL.notVisible(); trackerR.notVisible(); }
+  updateDashboard();
+}
+
+function processSide(tracker, shoulder, wrist, now) {
+  if (!shoulder || !wrist || shoulder.visibility < CFG.minVisibility || wrist.visibility < CFG.minVisibility) { tracker.notVisible(); return; }
+  tracker.update(shoulder, wrist, now);
+}
+
+function drawSkeleton(lm, map) {
+  const w = canvas.width, h = canvas.height;
+  ctx.save(); ctx.translate(w, 0); ctx.scale(-1, 1);
+  function pt(p) { return [p.x * w, p.y * h]; }
+  function drawArm(sIdx, eIdx, wIdx, color, tracker) {
+    const s = lm[sIdx], e = lm[eIdx], wr = lm[wIdx];
+    if (!s || !e || !wr || s.visibility < CFG.minVisibility) return;
+    ctx.strokeStyle = color; ctx.lineWidth = 4; ctx.lineCap = 'round';
+    ctx.beginPath();
+    let [x1, y1] = pt(s), [x2, y2] = pt(e), [x3, y3] = pt(wr);
+    ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.lineTo(x3, y3); ctx.stroke();
+    [[x1, y1], [x2, y2], [x3, y3]].forEach(([x, y]) => { ctx.beginPath(); ctx.arc(x, y, 5, 0, 7); ctx.fillStyle = color; ctx.fill(); });
+    if ((tracker.state === 'tracking' || tracker.state === 'locked') && tracker.referenceRadius) {
+      ctx.beginPath(); ctx.setLineDash([5, 6]); ctx.strokeStyle = color; ctx.globalAlpha = 0.55; ctx.lineWidth = 1.5;
+      ctx.arc(x1, y1, tracker.referenceRadius * w, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+    }
+    if (tracker.trail.length > 2) {
+      ctx.beginPath(); ctx.strokeStyle = color; ctx.globalAlpha = 0.7; ctx.lineWidth = 2.5;
+      tracker.trail.forEach((p, i) => { const px = p.x * w, py = p.y * h; if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py); });
+      ctx.stroke(); ctx.globalAlpha = 1;
+    }
+  }
+  drawArm(map.left.s, map.left.e, map.left.w, '#4DD8E8', trackerL);
+  drawArm(map.right.s, map.right.e, map.right.w, '#FFB13D', trackerR);
+  ctx.restore();
+}
+
+/* =========================================================================
+   DASHBOARD (live, patient view)
+   ========================================================================= */
+function fmtAcc(v) { return (v === null || v === undefined) ? '—' : Math.round(v) + '%'; }
+function stateLabel(t) {
+  const labels = { idle: 'Waiting', calibrating: 'Calibrating…', locked: 'Ready', tracking: 'Tracking' };
+  return t.message || labels[t.state] || t.state;
+}
+
+function updateDashboard() {
+  document.getElementById('lFull').textContent = trackerL.stats.full;
+  document.getElementById('lPartial').textContent = trackerL.stats.partial;
+  document.getElementById('lCW').textContent = trackerL.stats.cw;
+  document.getElementById('lCCW').textContent = trackerL.stats.ccw;
+  document.getElementById('lBad').textContent = trackerL.stats.incorrect;
+  document.getElementById('lAcc').textContent = fmtAcc(trackerL.avgAccuracy());
+  document.getElementById('dirBadgeL').textContent = stateLabel(trackerL);
+  updateGauge(gaugeL, trackerL.currentAngleDisplay, trackerL.checkpointIndex);
+  document.getElementById('topLeftLabel').textContent = 'LEFT: ' + (trackerL.state === 'tracking' ? 'ACTIVE' : trackerL.state === 'locked' ? 'READY' : trackerL.state === 'calibrating' ? 'CALIBRATING' : '—');
+
+  document.getElementById('rFull').textContent = trackerR.stats.full;
+  document.getElementById('rPartial').textContent = trackerR.stats.partial;
+  document.getElementById('rCW').textContent = trackerR.stats.cw;
+  document.getElementById('rCCW').textContent = trackerR.stats.ccw;
+  document.getElementById('rBad').textContent = trackerR.stats.incorrect;
+  document.getElementById('rAcc').textContent = fmtAcc(trackerR.avgAccuracy());
+  document.getElementById('dirBadgeR').textContent = stateLabel(trackerR);
+  updateGauge(gaugeR, trackerR.currentAngleDisplay, trackerR.checkpointIndex);
+  document.getElementById('topRightLabel').textContent = 'RIGHT: ' + (trackerR.state === 'tracking' ? 'ACTIVE' : trackerR.state === 'locked' ? 'READY' : trackerR.state === 'calibrating' ? 'CALIBRATING' : '—');
+
+  const totFull = trackerL.stats.full + trackerR.stats.full;
+  const totPartial = trackerL.stats.partial + trackerR.stats.partial;
+  const totBad = trackerL.stats.incorrect + trackerR.stats.incorrect;
+  const totCW = trackerL.stats.cw + trackerR.stats.cw;
+  const totCCW = trackerL.stats.ccw + trackerR.stats.ccw;
+  document.getElementById('totFull').textContent = totFull;
+  document.getElementById('totPartial').textContent = totPartial;
+  document.getElementById('totBad').textContent = totBad;
+  document.getElementById('totCW').textContent = totCW;
+  document.getElementById('totCCW').textContent = totCCW;
+  const accs = [trackerL.avgAccuracy(), trackerR.avgAccuracy()].filter(v => v !== null);
+  document.getElementById('totAcc').textContent = accs.length ? Math.round(accs.reduce((a, b) => a + b, 0) / accs.length) + '%' : '—';
+
+  const activeSides = [];
+  if (trackerL.state === 'tracking') activeSides.push('Left');
+  if (trackerR.state === 'tracking') activeSides.push('Right');
+  document.getElementById('totActive').textContent = activeSides.length ? activeSides.join(' + ') : 'None';
+
+  if (sessionStartTime && running) {
+    const secs = Math.floor((Date.now() - sessionStartTime) / 1000);
+    document.getElementById('totTime').textContent = `${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}`;
+  }
+}
+
+/* =========================================================================
+   SESSION RECORD / SUMMARY / PDF  (shared between live + historical views)
+   ========================================================================= */
+function armRecordFromTracker(t) {
+  return {
+    full: t.stats.full, partial: t.stats.partial, cw: t.stats.cw, ccw: t.stats.ccw,
+    incorrect: t.stats.incorrect, avgAccuracy: t.avgAccuracy(), repCount: t.stats.reps.length
+  };
+}
+
+function buildSessionRecord() {
+  const durationSecs = sessionStartTime ? Math.floor((Date.now() - sessionStartTime) / 1000) : 0;
+  const left = armRecordFromTracker(trackerL);
+  const right = armRecordFromTracker(trackerR);
+  const accs = [left.avgAccuracy, right.avgAccuracy].filter(v => v !== null);
+  return {
+    id: 'sess_' + Date.now(),
+    patientId: currentPatient ? currentPatient.id : 'unknown',
+    patientName: currentPatient ? currentPatient.name : 'Unknown',
+    startedAt: sessionStartTime || Date.now(),
+    endedAt: Date.now(),
+    durationSecs,
+    left, right,
+    combined: {
+      full: left.full + right.full, partial: left.partial + right.partial, incorrect: left.incorrect + right.incorrect,
+      cw: left.cw + right.cw, ccw: left.ccw + right.ccw,
+      accuracy: accs.length ? Math.round(accs.reduce((a, b) => a + b, 0) / accs.length) : null
+    }
+  };
+}
+
+function armSummaryRows(a) {
+  return [
+    ['Full Rotations', a.full],
+    ['Partial Rotations', a.partial],
+    ['Clockwise Rotations', a.cw],
+    ['Anti-clockwise Rotations', a.ccw],
+    ['Incorrect Attempts', a.incorrect],
+    ['Average Accuracy', fmtAcc(a.avgAccuracy)],
+  ];
+}
+
+function renderSummary(targetId, record) {
+  const mm = String(Math.floor(record.durationSecs / 60)).padStart(2, '0');
+  const ss = String(record.durationSecs % 60).padStart(2, '0');
+  document.getElementById(targetId).innerHTML = `
+    <div class="arm-card left"><h3>Left Arm</h3>${armSummaryRows(record.left).map(([k, v]) => `<div class="row"><span class="k">${k}</span><span class="v">${v}</span></div>`).join('')}</div>
+    <div class="arm-card right"><h3>Right Arm</h3>${armSummaryRows(record.right).map(([k, v]) => `<div class="row"><span class="k">${k}</span><span class="v">${v}</span></div>`).join('')}</div>
+    <div class="combined-card">
+      <div><div class="v">${record.combined.full}</div><div class="l">Total Full Rotations</div></div>
+      <div><div class="v">${record.combined.partial}</div><div class="l">Total Partial Rotations</div></div>
+      <div><div class="v">${record.combined.cw || 0}</div><div class="l">Total Clockwise</div></div>
+      <div><div class="v">${record.combined.ccw || 0}</div><div class="l">Total Anti-Clockwise</div></div>
+      <div><div class="v">${record.combined.incorrect}</div><div class="l">Total Incorrect Attempts</div></div>
+      <div><div class="v">${mm}:${ss}</div><div class="l">Session Duration</div></div>
+    </div>`;
+}
+
+function generatePDF(record) {
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF();
+  
+  // Color Palette
+  const tealColor = [13, 148, 136];
+  const darkSlate = [15, 23, 42];
+  const mutedGrey = [100, 110, 120];
+  const borderLight = [220, 225, 230];
+  const fillBg = [245, 248, 250];
+
+  let y = 20;
+
+  // 1. Header Banner & Title
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(20);
+  doc.setTextColor(tealColor[0], tealColor[1], tealColor[2]);
+  doc.text('CLINICAL PERFORMANCE REPORT', 14, y);
+  
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9);
+  doc.setTextColor(mutedGrey[0], mutedGrey[1], mutedGrey[2]);
+  doc.text('ARC — CIRCULAR ROTATION TRACKER  |  PHYSIOTRACK AI SYSTEM', 14, y + 5);
+  
+  // Teal accent line
+  doc.setDrawColor(tealColor[0], tealColor[1], tealColor[2]);
+  doc.setLineWidth(1.5);
+  doc.line(14, y + 8, 196, y + 8);
+  y += 18;
+
+  // 2. Patient / Session Metadata Card
+  doc.setDrawColor(borderLight[0], borderLight[1], borderLight[2]);
+  doc.setFillColor(fillBg[0], fillBg[1], fillBg[2]);
+  doc.setLineWidth(0.5);
+  doc.roundedRect(14, y, 182, 32, 2, 2, 'FD');
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10);
+  doc.setTextColor(darkSlate[0], darkSlate[1], darkSlate[2]);
+  doc.text('Patient Name:', 20, y + 8);
+  doc.text('Patient ID:', 20, y + 14);
+  doc.text('Session Date:', 20, y + 20);
+  doc.text('Physiotherapist:', 20, y + 26);
+
+  doc.setFont('helvetica', 'normal');
+  doc.text(record.patientName || 'Anonymous', 52, y + 8);
+  doc.text(record.patientId || 'N/A', 52, y + 14);
+  doc.text(new Date(record.endedAt).toLocaleString(), 52, y + 20);
+  doc.text(currentTherapist ? currentTherapist.name : 'Self-Directed Exercise', 52, y + 26);
+
+  const mm = String(Math.floor(record.durationSecs / 60)).padStart(2, '0');
+  const ss = String(record.durationSecs % 60).padStart(2, '0');
+
+  doc.setFont('helvetica', 'bold');
+  doc.text('Duration:', 125, y + 8);
+  doc.text('Total Reps Completed:', 125, y + 14);
+  doc.text('Overall Accuracy:', 125, y + 20);
+  doc.text('Voice Guidance:', 125, y + 26);
+
+  doc.setFont('helvetica', 'normal');
+  doc.text(`${mm}:${ss}`, 172, y + 8);
+  doc.text(`${record.combined.full} Cycles`, 172, y + 14);
+  doc.text(record.combined.accuracy === null ? '—' : `${record.combined.accuracy}%`, 172, y + 20);
+  doc.text(configTamilVoice ? 'Enabled (Tamil)' : 'Disabled', 172, y + 26);
+
+  y += 42;
+
+  // 3. Clinical Data Comparison Table
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(12);
+  doc.setTextColor(tealColor[0], tealColor[1], tealColor[2]);
+  doc.text('Session Statistics Details', 14, y);
+  y += 4;
+
+  // Draw table header
+  doc.setFillColor(darkSlate[0], darkSlate[1], darkSlate[2]);
+  doc.rect(14, y, 182, 7, 'F');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9);
+  doc.setTextColor(255, 255, 255);
+  doc.text('EXERCISE METRIC', 18, y + 5);
+  doc.text('LEFT ARM', 95, y + 5);
+  doc.text('RIGHT ARM', 145, y + 5);
+  y += 7;
+
+  // Table rows
+  const tableData = [
+    ['Full Rotations Completed', record.left.full, record.right.full],
+    ['Partial Rotations completed', record.left.partial, record.right.partial],
+    ['Incorrect/Non-circular attempts', record.left.incorrect, record.right.incorrect],
+    ['Clockwise Rotations (CW)', record.left.cw, record.right.cw],
+    ['Anti-Clockwise Rotations (CCW)', record.left.ccw, record.right.ccw],
+    ['Average Cycle Accuracy', record.left.avgAccuracy === null ? '—' : `${record.left.avgAccuracy}%`, record.right.avgAccuracy === null ? '—' : `${record.right.avgAccuracy}%`]
+  ];
+
+  doc.setFont('helvetica', 'normal');
+  doc.setTextColor(darkSlate[0], darkSlate[1], darkSlate[2]);
+  
+  tableData.forEach((row, index) => {
+    // Zebra striping
+    if (index % 2 === 1) {
+      doc.setFillColor(fillBg[0], fillBg[1], fillBg[2]);
+      doc.rect(14, y, 182, 7, 'F');
+    }
+    // Draw row bottom borders
+    doc.setDrawColor(borderLight[0], borderLight[1], borderLight[2]);
+    doc.setLineWidth(0.3);
+    doc.line(14, y + 7, 196, y + 7);
+
+    doc.text(String(row[0]), 18, y + 5);
+    doc.text(String(row[1]), 95, y + 5);
+    doc.text(String(row[2]), 145, y + 5);
+    y += 7;
+  });
+
+  y += 8;
+
+  // 4. Analytical History: Accuracy Trend Chart
+  doc.setDrawColor(borderLight[0], borderLight[1], borderLight[2]);
+  doc.setFillColor(fillBg[0], fillBg[1], fillBg[2]);
+  doc.roundedRect(14, y, 182, 62, 3, 3, 'FD');
+  
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10);
+  doc.setTextColor(darkSlate[0], darkSlate[1], darkSlate[2]);
+  doc.text('Analytical History: Overall Session Accuracy Trend', 20, y + 7);
+  
+  // Draw axes
+  const chartX = 35;
+  const chartY = y + 50;
+  const chartW = 145;
+  const chartH = 36;
+  
+  doc.setDrawColor(143, 167, 169);
+  doc.setLineWidth(0.3);
+  doc.line(chartX, chartY, chartX + chartW, chartY); // X axis
+  doc.line(chartX, chartY, chartX, chartY - chartH); // Y axis
+  
+  // Draw Y Labels & helper lines
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7);
+  doc.setTextColor(mutedGrey[0], mutedGrey[1], mutedGrey[2]);
+  
+  doc.text('100%', chartX - 10, chartY - chartH + 2);
+  doc.line(chartX, chartY - chartH, chartX + chartW, chartY - chartH);
+  
+  doc.text('50%', chartX - 9, chartY - (chartH / 2) + 2);
+  doc.line(chartX, chartY - (chartH / 2), chartX + chartW, chartY - (chartH / 2));
+  
+  doc.text('0%', chartX - 8, chartY + 2);
+  
+  // Try to load historical sessions for patient
+  let sessions = [];
+  try {
+    const serialized = localStorage.getItem('shared:patient_sessions:' + record.patientId);
+    if (serialized) sessions = JSON.parse(serialized);
+  } catch (e) {}
+  
+  // Add current session if not present
+  if (!sessions.find(s => s.id === record.id)) {
+    sessions.push(record);
+  }
+  
+  sessions.sort((a, b) => a.endedAt - b.endedAt);
+  const displaySessions = sessions.slice(-8); // last 8 sessions
+  
+  if (displaySessions.length > 1) {
+    const stepX = chartW / (displaySessions.length - 1);
+    const points = displaySessions.map((s, idx) => {
+      const x = chartX + idx * stepX;
+      const acc = s.combined.accuracy || 0;
+      const yVal = chartY - (acc / 100) * chartH;
+      const date = new Date(s.endedAt).toLocaleDateString(undefined, { month: 'numeric', day: 'numeric' });
+      return { x, y: yVal, acc, date };
     });
+    
+    // Draw line
+    doc.setDrawColor(tealColor[0], tealColor[1], tealColor[2]);
+    doc.setLineWidth(1.0);
+    for (let i = 0; i < points.length - 1; i++) {
+      doc.line(points[i].x, points[i].y, points[i+1].x, points[i+1].y);
+    }
+    
+    // Draw dots & values
+    points.forEach(pt => {
+      doc.setFillColor(tealColor[0], tealColor[1], tealColor[2]);
+      doc.circle(pt.x, pt.y, 1.2, 'F');
+      
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(6.5);
+      doc.setTextColor(tealColor[0], tealColor[1], tealColor[2]);
+      doc.text(pt.acc + '%', pt.x - 3, pt.y - 3);
+      
+      // X labels
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(6);
+      doc.setTextColor(mutedGrey[0], mutedGrey[1], mutedGrey[2]);
+      doc.text(pt.date, pt.x - 5, chartY + 4);
+    });
+  } else {
+    doc.setFont('helvetica', 'italic');
+    doc.setFontSize(9);
+    doc.setTextColor(mutedGrey[0], mutedGrey[1], mutedGrey[2]);
+    doc.text('Trend chart will display after completing multiple sessions.', chartX + 22, chartY - 18);
+  }
+
+  y += 70;
+
+  // 5. Therapist Progress Assessment Notes Box
+  let notes = '';
+  try {
+    notes = localStorage.getItem('shared:patient_notes:' + record.patientId) || '';
+  } catch (e) {}
+
+  if (notes) {
+    doc.setDrawColor(255, 177, 61); // Amber
+    doc.setFillColor(255, 252, 245);
+    doc.roundedRect(14, y, 182, 22, 2, 2, 'FD');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.5);
+    doc.setTextColor(199, 122, 27); // Dark Amber
+    doc.text('Therapist Progress & Care Assessment Notes', 18, y + 6);
+    
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.5);
+    doc.setTextColor(darkSlate[0], darkSlate[1], darkSlate[2]);
+    const splitNotes = doc.splitTextToSize(notes, 172);
+    doc.text(splitNotes, 18, y + 12);
+  }
+
+  doc.save(`arc-session-${record.patientId}-${record.id}.pdf`);
 }
 
-// Draw Skeleton Links, guides and target arcs
-function drawArmGuides(ctx, shoulder, elbow, wrist, radius, accuracy) {
-    ctx.beginPath();
-    ctx.arc(elbow.x, elbow.y, radius, 0, 2 * Math.PI);
-    ctx.strokeStyle = 'rgba(2, 132, 199, 0.4)';
-    ctx.lineWidth = 4;
-    ctx.setLineDash([5, 5]);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    
-    ctx.beginPath();
-    ctx.moveTo(shoulder.x, shoulder.y);
-    ctx.lineTo(elbow.x, elbow.y);
-    ctx.lineTo(wrist.x, wrist.y);
-    ctx.strokeStyle = '#0EA5E9';
-    ctx.lineWidth = 6;
-    ctx.lineCap = 'round';
-    ctx.stroke();
-    
-    ctx.beginPath();
-    ctx.arc(shoulder.x, shoulder.y, 8, 0, 2 * Math.PI);
-    ctx.fillStyle = '#0284C7';
-    ctx.fill();
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = 'white';
-    ctx.stroke();
-    
-    ctx.beginPath();
-    ctx.arc(elbow.x, elbow.y, 10, 0, 2 * Math.PI);
-    ctx.fillStyle = '#0F172A';
-    ctx.fill();
-    ctx.lineWidth = 2.5;
-    ctx.strokeStyle = '#38BDF8';
-    ctx.stroke();
-    
-    ctx.beginPath();
-    ctx.arc(wrist.x, wrist.y, 12, 0, 2 * Math.PI);
-    
-    let color = '#EF4444';
-    if (accuracy >= 85) color = '#10B981';
-    else if (accuracy >= 65) color = '#F59E0B';
-    
-    ctx.fillStyle = color;
-    ctx.fill();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = 'white';
-    ctx.stroke();
+document.getElementById('pdfBtn').addEventListener('click', () => {
+  generatePDF(window._lastLiveRecord || buildSessionRecord());
+});
+
+/* =========================================================================
+   PERSISTENCE
+   ========================================================================= */
+async function saveSession(record) {
+  window._lastLiveRecord = record;
+  const key = 'patient_sessions:' + record.patientId;
+  const sessions = (await Storage.get(key, true)) || [];
+  sessions.push(record);
+  await Storage.set(key, sessions, true);
+
+  const index = (await Storage.get('patients_index', true)) || [];
+  let entry = index.find(p => p.id === record.patientId);
+  if (!entry) {
+    entry = { id: record.patientId, name: record.patientName, createdAt: Date.now() };
+    index.push(entry);
+  }
+  entry.name = record.patientName;
+  entry.lastSessionAt = record.endedAt;
+  entry.sessionCount = sessions.length;
+  entry.lastAccuracy = record.combined.accuracy;
+  entry.lastFull = record.combined.full;
+  await Storage.set('patients_index', index, true);
 }
 
-// Track Angle dynamically resolving fault counts via angular delta
-function trackAngleMovement(currentAngle, currentRadius, targetRadius, armSide) {
-    // UI Display
-    let displayAngle = currentAngle;
-    if (displayAngle < 0) displayAngle += 360;
-    document.getElementById('live-angle').textContent = `${Math.round(displayAngle)}°`;
+/* =========================================================================
+   THERAPIST DASHBOARD
+   ========================================================================= */
+async function loadDashboard() {
+  const index = (await Storage.get('patients_index', true)) || [];
+  index.sort((a, b) => (b.lastSessionAt || 0) - (a.lastSessionAt || 0));
+  document.getElementById('patientCount').textContent = index.length;
+  const wrap = document.getElementById('patientGridWrap');
+
+  if (!index.length) {
+    wrap.innerHTML = `<div class="empty-state"><h3>No patients yet</h3><p>Once a patient completes a session, they'll show up here automatically.</p></div>`;
+    return;
+  }
+
+  wrap.innerHTML = `<div class="patient-grid">${index.map(p => `
+    <div class="patient-card" data-id="${escapeHtml(p.id)}">
+      <div class="phead">
+        <div class="avatar">${escapeHtml(initials(p.name))}</div>
+        <div>
+          <div class="pname">${escapeHtml(p.name)}</div>
+          <div class="pid mono">${escapeHtml(p.id)}</div>
+        </div>
+      </div>
+      <div class="prow"><span>Sessions</span><b>${p.sessionCount || 0}</b></div>
+      <div class="prow"><span>Last accuracy</span><b>${p.lastAccuracy === null || p.lastAccuracy === undefined ? '—' : p.lastAccuracy + '%'}</b></div>
+      <div class="prow"><span>Last active</span><b>${p.lastSessionAt ? new Date(p.lastSessionAt).toLocaleDateString() : '—'}</b></div>
+    </div>`).join('')}</div>`;
+
+  wrap.querySelectorAll('.patient-card').forEach(card => {
+    card.addEventListener('click', () => openPatientDetail(card.dataset.id));
+  });
+}
+
+async function openPatientDetail(id) {
+  currentDetailPatientId = id;
+  const index = (await Storage.get('patients_index', true)) || [];
+  const patient = index.find(p => p.id === id) || { id, name: id };
+  const sessions = ((await Storage.get('patient_sessions:' + id, true)) || []).sort((a, b) => b.endedAt - a.endedAt);
+  const notes = (await Storage.get('patient_notes:' + id, true)) || '';
+
+  document.getElementById('detailName').textContent = patient.name;
+  document.getElementById('detailId').textContent = 'ID: ' + patient.id;
+  document.getElementById('notesInput').value = notes;
+  document.getElementById('notesSaved').classList.remove('show');
+
+  const totalFull = sessions.reduce((a, s) => a + s.combined.full, 0);
+  const accs = sessions.map(s => s.combined.accuracy).filter(v => v !== null && v !== undefined);
+  const avgAcc = accs.length ? Math.round(accs.reduce((a, b) => a + b, 0) / accs.length) : null;
+  document.getElementById('detailStats').innerHTML = `
+    <div class="mini-stat" style="min-width:110px;"><div class="v">${sessions.length}</div><div class="l">Sessions</div></div>
+    <div class="mini-stat" style="min-width:110px;"><div class="v">${totalFull}</div><div class="l">Total Full Reps</div></div>
+    <div class="mini-stat" style="min-width:110px;"><div class="v">${avgAcc === null ? '—' : avgAcc + '%'}</div><div class="l">Avg Accuracy</div></div>
+  `;
+
+  renderTrendChart(sessions);
+
+  const tbody = document.getElementById('sessionsTbody');
+  document.getElementById('sessionDetailWrap').innerHTML = '';
+  if (!sessions.length) {
+    tbody.innerHTML = `<tr><td colspan="6" style="color:var(--text-faint);text-align:center;padding:24px;">No sessions recorded yet.</td></tr>`;
+  } else {
+    tbody.innerHTML = sessions.map((s, i) => {
+      const mm = String(Math.floor(s.durationSecs / 60)).padStart(2, '0');
+      const ss = String(s.durationSecs % 60).padStart(2, '0');
+      return `<tr class="session-row" data-idx="${i}">
+        <td>${new Date(s.endedAt).toLocaleString()}</td>
+        <td class="mono">${mm}:${ss}</td>
+        <td>${s.left.full} / ${s.right.full}</td>
+        <td>${s.combined.partial}</td>
+        <td>${s.combined.incorrect}</td>
+        <td>${s.combined.accuracy === null ? '—' : s.combined.accuracy + '%'}</td>
+      </tr>`;
+    }).join('');
+    tbody.querySelectorAll('.session-row').forEach(row => {
+      row.addEventListener('click', () => {
+        const s = sessions[parseInt(row.dataset.idx, 10)];
+        showSessionDetail(s);
+      });
+    });
+  }
+
+  document.getElementById('saveNotesBtn').onclick = async () => {
+    await Storage.set('patient_notes:' + id, document.getElementById('notesInput').value, true);
+    document.getElementById('notesSaved').classList.add('show');
+    setTimeout(() => document.getElementById('notesSaved').classList.remove('show'), 2000);
+  };
+
+  showView('view-detail');
+}
+
+function showSessionDetail(record) {
+  const wrap = document.getElementById('sessionDetailWrap');
+  wrap.innerHTML = `
+    <div class="summary-head" style="margin-top:18px;">
+      <h2 style="font-size:14px;">Session — ${new Date(record.endedAt).toLocaleString()}</h2>
+      <button class="btn btn-ghost" id="detailPdfBtn">Download PDF</button>
+    </div>
+    <div class="summary-grid" id="detailSummaryGrid"></div>
+  `;
+  renderSummary('detailSummaryGrid', record);
+  document.getElementById('detailPdfBtn').addEventListener('click', () => generatePDF(record));
+  wrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function renderTrendChart(sessions) {
+  const el = document.getElementById('trendChart');
+  const asc = [...sessions].reverse();
+  const accs = asc.map(s => s.combined.accuracy === null || s.combined.accuracy === undefined ? null : s.combined.accuracy);
+  if (!accs.length || accs.every(v => v === null)) {
+    el.innerHTML = `<div style="color:var(--text-faint);font-size:12px;padding:20px 0;text-align:center;">No accuracy data yet.</div>`;
+    return;
+  }
+  const w = 600, h = 120, pad = 16;
+  const valid = accs.map((v, i) => ({ v: v === null ? 0 : v, i })).filter(p => accs[p.i] !== null);
+  const step = valid.length > 1 ? (w - pad * 2) / (valid.length - 1) : 0;
+  const points = valid.map((p, idx) => {
+    const x = pad + idx * step;
+    const y = h - pad - (p.v / 100) * (h - pad * 2);
+    return `${x},${y}`;
+  });
+  const dots = valid.map((p, idx) => {
+    const x = pad + idx * step;
+    const y = h - pad - (p.v / 100) * (h - pad * 2);
+    return `<circle cx="${x}" cy="${y}" r="3.5" fill="#FFB13D"/>`;
+  }).join('');
+  el.innerHTML = `<svg viewBox="0 0 ${w} ${h}" style="width:100%;height:120px;">
+    <polyline points="${points.join(' ')}" fill="none" stroke="#FFB13D" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+    ${dots}
+  </svg>`;
+}
+
+/* =========================================================================
+   PATIENT DASHBOARD & SETUP WIRING
+   ========================================================================= */
+
+// Setup options selector handlers
+document.getElementById('armToggleGroup').querySelectorAll('.toggle-item').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.getElementById('armToggleGroup').querySelectorAll('.toggle-item').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    configArm = btn.dataset.value;
+  });
+});
+
+document.getElementById('dirToggleGroup').querySelectorAll('.toggle-item').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.getElementById('dirToggleGroup').querySelectorAll('.toggle-item').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    configDirection = btn.dataset.value;
+  });
+});
+
+document.getElementById('repsDecBtn').addEventListener('click', () => {
+  if (configTargetReps > 1) {
+    configTargetReps--;
+    document.getElementById('repsValText').textContent = configTargetReps;
+  }
+});
+document.getElementById('repsIncBtn').addEventListener('click', () => {
+  configTargetReps++;
+  document.getElementById('repsValText').textContent = configTargetReps;
+});
+
+document.getElementById('tamilVoiceCheck').addEventListener('change', (e) => {
+  configTamilVoice = e.target.checked;
+});
+
+// Setup navigation buttons
+document.getElementById('startSetupBtn').addEventListener('click', () => {
+  showView('view-patient-setup');
+});
+
+document.getElementById('setupBackBtn').addEventListener('click', () => {
+  showView('view-patient-dashboard');
+});
+
+document.getElementById('patientLogoutBtn').addEventListener('click', () => {
+  goHome();
+});
+
+// Initialize Camera from Setup view
+document.getElementById('startCamBtn').addEventListener('click', () => {
+  showView('view-tracker');
+  
+  // Hide/Show tracker side gauges based on selected arm
+  const panelL = document.getElementById('gaugeWrapL').parentElement;
+  const panelR = document.getElementById('gaugeWrapR').parentElement;
+  
+  if (configArm === 'left') {
+    panelL.style.display = 'flex';
+    panelR.style.display = 'none';
+  } else if (configArm === 'right') {
+    panelL.style.display = 'none';
+    panelR.style.display = 'flex';
+  } else {
+    panelL.style.display = 'flex';
+    panelR.style.display = 'flex';
+  }
+  
+  // Trigger start camera immediately
+  document.getElementById('startBtn').click();
+});
+
+// Go back to Patient Dashboard from Tracker Summary view
+document.getElementById('trackerDashboardBtn').addEventListener('click', async () => {
+  stopCameraIfRunning();
+  await loadPatientDashboard();
+  showView('view-patient-dashboard');
+});
+
+async function loadPatientDashboard() {
+  if (!currentPatient) return;
+  const id = currentPatient.id;
+  const sessions = ((await Storage.get('patient_sessions:' + id, true)) || []).sort((a, b) => b.endedAt - a.endedAt);
+  
+  document.getElementById('patientGreeting').textContent = `Welcome back, ${currentPatient.name}!`;
+
+  // Compute Today's completed reps
+  const todayStr = new Date().toDateString();
+  const todayReps = sessions
+    .filter(s => new Date(s.endedAt).toDateString() === todayStr)
+    .reduce((acc, s) => acc + s.combined.full, 0);
+
+  const goalTarget = 70;
+  document.getElementById('goalCompleted').textContent = todayReps;
+  document.getElementById('goalTarget').textContent = goalTarget;
+  
+  const pct = Math.min(Math.round((todayReps / goalTarget) * 100), 100);
+  document.getElementById('goalPercentText').textContent = `${pct}%`;
+  
+  const strokeOffset = 314.16 - (314.16 * pct) / 100;
+  document.getElementById('goalRingFill').style.strokeDashoffset = strokeOffset;
+
+  // Streak calculation
+  const streak = calculateStreak(sessions);
+  document.getElementById('goalStreak').textContent = `${streak} Day${streak === 1 ? '' : 's'}`;
+
+  // Aggregate stats calculation
+  const totalSessions = sessions.length;
+  const totalFull = sessions.reduce((acc, s) => acc + s.combined.full, 0);
+  const totalPartial = sessions.reduce((acc, s) => acc + s.combined.partial, 0);
+  const totalCw = sessions.reduce((acc, s) => acc + (s.combined.cw || 0), 0);
+  const totalCcw = sessions.reduce((acc, s) => acc + (s.combined.ccw || 0), 0);
+  
+  const accs = sessions.map(s => s.combined.accuracy).filter(v => v !== null && v !== undefined);
+  const avgAcc = accs.length ? Math.round(accs.reduce((a, b) => a + b, 0) / accs.length) : null;
+  
+  document.getElementById('patStatSessions').textContent = totalSessions;
+  document.getElementById('patStatFull').textContent = totalFull;
+  document.getElementById('patStatPartial').textContent = totalPartial;
+  document.getElementById('patStatAccuracy').textContent = avgAcc === null ? '—' : `${avgAcc}%`;
+  document.getElementById('patStatCw').textContent = totalCw;
+  document.getElementById('patStatCcw').textContent = totalCcw;
+
+  // Render weekly compliance vertical bars
+  renderPatientWeeklyChart(sessions);
+
+  // Render recent sessions list
+  const tbody = document.getElementById('patSessionsTbody');
+  document.getElementById('patSessionDetailWrap').innerHTML = '';
+  if (!sessions.length) {
+    tbody.innerHTML = `<tr><td colspan="6" style="color:var(--text-faint);text-align:center;padding:24px;">No sessions recorded yet.</td></tr>`;
+  } else {
+    tbody.innerHTML = sessions.slice(0, 5).map((s, i) => {
+      const mm = String(Math.floor(s.durationSecs / 60)).padStart(2, '0');
+      const ss = String(s.durationSecs % 60).padStart(2, '0');
+      return `<tr class="session-row" data-idx="${i}">
+        <td>${new Date(s.endedAt).toLocaleString()}</td>
+        <td class="mono">${mm}:${ss}</td>
+        <td>${s.left.full} / ${s.right.full}</td>
+        <td>${s.combined.partial}</td>
+        <td>${s.combined.incorrect}</td>
+        <td>${s.combined.accuracy === null ? '—' : s.combined.accuracy + '%'}</td>
+      </tr>`;
+    }).join('');
     
-    // Radial Accuracy
-    let error = Math.abs(currentRadius - targetRadius) / targetRadius;
-    let accuracy = Math.round((1 - error) * 100);
-    accuracy = Math.max(0, Math.min(100, accuracy));
+    tbody.querySelectorAll('.session-row').forEach(row => {
+      row.addEventListener('click', () => {
+        const s = sessions[parseInt(row.dataset.idx, 10)];
+        showPatientSessionDetail(s);
+      });
+    });
+  }
+}
+
+function renderPatientWeeklyChart(sessions) {
+  const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const now = new Date();
+  
+  // Get last 7 days starting from today back to 6 days ago
+  const last7Days = [];
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date();
+    d.setDate(now.getDate() - i);
+    last7Days.push({
+      dateStr: d.toDateString(),
+      dayLabel: days[d.getDay()],
+      reps: 0
+    });
+  }
+  
+  sessions.forEach(s => {
+    const sDateStr = new Date(s.endedAt).toDateString();
+    const dayObj = last7Days.find(d => d.dateStr === sDateStr);
+    if (dayObj) {
+      dayObj.reps += s.combined.full;
+    }
+  });
+  
+  const maxReps = Math.max(...last7Days.map(d => d.reps), 10);
+  const wrap = document.getElementById('weeklyChartWrap');
+  if (wrap) {
+    wrap.innerHTML = last7Days.map(d => {
+      const pct = Math.round((d.reps / maxReps) * 100);
+      return `
+        <div class="chart-bar-col">
+          <span class="chart-bar-val">${d.reps}</span>
+          <div class="chart-bar-inner">
+            <div class="chart-bar-fill" style="height: ${pct}%;"></div>
+          </div>
+          <span class="chart-bar-label">${d.dayLabel}</span>
+        </div>
+      `;
+    }).join('');
+  }
+}
+
+function calculateStreak(sessions) {
+  if (!sessions.length) return 0;
+  
+  const dates = sessions
+    .map(s => new Date(s.endedAt).toDateString())
+    .filter((v, i, self) => self.indexOf(v) === i);
     
-    currentState.accuraciesList.push(accuracy);
-    if (currentState.accuraciesList.length > 50) currentState.accuraciesList.shift();
-    let meanAccuracy = Math.round(currentState.accuraciesList.reduce((a,b)=>a+b, 0) / currentState.accuraciesList.length);
-    currentState.sessionAccuracy = meanAccuracy;
-    document.getElementById('live-accuracy').textContent = `${meanAccuracy}%`;
-    
-    const feedbackPill = document.getElementById('movement-feedback-pill');
-    if (accuracy >= 85) {
-        feedbackPill.textContent = "CORRECT MOVEMENT";
-        feedbackPill.className = "feedback-badge correct";
-    } else if (accuracy >= 60) {
-        feedbackPill.textContent = "PARTIAL MOVEMENT";
-        feedbackPill.className = "feedback-badge partial";
+  let streak = 0;
+  let today = new Date();
+  today.setHours(0,0,0,0);
+  
+  let currentCheck = new Date(today);
+  
+  const todayStr = currentCheck.toDateString();
+  const yesterdayCheck = new Date(today);
+  yesterdayCheck.setDate(yesterdayCheck.getDate() - 1);
+  const yesterdayStr = yesterdayCheck.toDateString();
+  
+  if (!dates.includes(todayStr) && !dates.includes(yesterdayStr)) {
+    return 0;
+  }
+  
+  if (!dates.includes(todayStr) && dates.includes(yesterdayStr)) {
+    currentCheck = yesterdayCheck;
+  }
+  
+  while (true) {
+    if (dates.includes(currentCheck.toDateString())) {
+      streak++;
+      currentCheck.setDate(currentCheck.getDate() - 1);
     } else {
-        feedbackPill.textContent = "LIMITED ROTATION";
-        feedbackPill.className = "feedback-badge incorrect";
+      break;
     }
-    
-    // Continuous Angle Integration for fault count fix
-    if (currentState.lastAngle[armSide] !== null) {
-        let delta = currentAngle - currentState.lastAngle[armSide];
-        
-        // Handle wrap-around (-180 to 180 boundary)
-        if (delta > 180) delta -= 360;
-        if (delta < -180) delta += 360;
-        
-        // Ignore jitter noise
-        if (Math.abs(delta) > 1 && Math.abs(delta) < 90) {
-            currentState.accumulatedAngle[armSide] += delta;
-        }
-    }
-    currentState.lastAngle[armSide] = currentAngle;
-    
-    // Auto detect direction if accumulated > 90 deg
-    if (currentState.selectedDirection === 'auto' && currentState.detectedDirection[armSide] === 'pending') {
-        if (currentState.accumulatedAngle[armSide] > 90) currentState.detectedDirection[armSide] = 'clockwise';
-        else if (currentState.accumulatedAngle[armSide] < -90) currentState.detectedDirection[armSide] = 'anticlockwise';
-    }
-    
-    let activeDir = currentState.selectedDirection === 'auto' ? currentState.detectedDirection[armSide] : currentState.selectedDirection;
-    document.getElementById('live-direction').textContent = `${activeDir === 'clockwise' ? 'CW' : (activeDir === 'anticlockwise' ? 'CCW' : 'Auto')} | ${armSide.toUpperCase()}`;
-
-    // Voice guidance halfway
-    if (Math.abs(currentState.accumulatedAngle[armSide]) >= 180 && !currentState.notifiedHalf[armSide]) {
-        speak("Halfway, keep rotating");
-        currentState.notifiedHalf[armSide] = true;
-    }
-    
-    // Full Repetition
-    if (Math.abs(currentState.accumulatedAngle[armSide]) >= 330) {
-        let isCorrectDirection = true;
-        if (currentState.selectedDirection !== 'auto') {
-            const expectedSign = currentState.selectedDirection === 'clockwise' ? 1 : -1;
-            if (Math.sign(currentState.accumulatedAngle[armSide]) !== expectedSign) {
-                isCorrectDirection = false;
-            }
-        }
-        
-        if (isCorrectDirection) {
-            incrementRepetition();
-        } else {
-            speak("Wrong direction, please rotate " + currentState.selectedDirection);
-        }
-        
-        // Reset accumulation for next rep
-        currentState.accumulatedAngle[armSide] = 0;
-        currentState.notifiedHalf[armSide] = false;
-    }
+  }
+  return streak;
 }
 
-// Complete a rep cycle
-function incrementRepetition() {
-    currentState.completedReps++;
-    currentState.fullCircles++;
-    
-    // Voice prompt
-    speak(`Good job. ${currentState.completedReps} reps completed.`);
-    
-    // Reset state quadrant checker for next rep
-    currentState.accumulatedAngle = { left: 0, right: 0 };
-    currentState.notifiedHalf = { left: false, right: false };
-    
-    // Update displays
-    document.getElementById('live-reps').textContent = `${currentState.completedReps}/${currentState.targetReps}`;
-    
-    const progressPercent = (currentState.completedReps / currentState.targetReps) * 100;
-    document.getElementById('live-session-progress-bar').style.width = `${progressPercent}%`;
-    
-    // Check if target is achieved
-    if (currentState.completedReps >= currentState.targetReps) {
-        finishExerciseSession();
-    }
+function showPatientSessionDetail(record) {
+  const wrap = document.getElementById('patSessionDetailWrap');
+  wrap.innerHTML = `
+    <div class="summary-head" style="margin-top:18px;">
+      <h2 style="font-size:14px;">Session Details — ${new Date(record.endedAt).toLocaleString()}</h2>
+      <button class="btn btn-primary" id="patDetailPdfBtn">Download PDF Report</button>
+    </div>
+    <div class="summary-grid" id="patDetailSummaryGrid"></div>
+  `;
+  renderSummary('patDetailSummaryGrid', record);
+  document.getElementById('patDetailPdfBtn').addEventListener('click', () => generatePDF(record));
+  wrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
-// Manual Rep Completion (For developers/demo convenience)
-function simulateRepCompletion() {
-    if (currentState.completedReps < currentState.targetReps) {
-        currentState.completedReps++;
-        currentState.fullCircles++;
-        
-        // Add random high accuracies
-        currentState.accuraciesList.push(Math.round(85 + Math.random() * 12));
-        let meanAccuracy = Math.round(currentState.accuraciesList.reduce((a,b)=>a+b, 0) / currentState.accuraciesList.length);
-        currentState.sessionAccuracy = meanAccuracy;
-        
-        document.getElementById('live-reps').textContent = `${currentState.completedReps}/${currentState.targetReps}`;
-        document.getElementById('live-accuracy').textContent = `${meanAccuracy}%`;
-        document.getElementById('live-session-progress-bar').style.width = `${(currentState.completedReps / currentState.targetReps) * 100}%`;
-        
-        speak(`Repetition ${currentState.completedReps} simulated.`);
-        
-        if (currentState.completedReps >= currentState.targetReps) {
-            setTimeout(finishExerciseSession, 500);
-        }
-    }
-}
-
-// Pause/Mute Audio Feedback
-function toggleAudioFeedback() {
-    currentState.audioMuted = !currentState.audioMuted;
-    const btn = document.getElementById('btn-toggle-camera-audio');
-    if (currentState.audioMuted) {
-        btn.innerHTML = `<i class="fa-solid fa-volume-xmark"></i> Unmute Audio`;
-        btn.className = "btn btn-secondary-outline muted";
-    } else {
-        btn.innerHTML = `<i class="fa-solid fa-volume-high"></i> Mute Audio`;
-        btn.className = "btn btn-secondary-outline";
-    }
-}
-
-// Timer loops
-function startTimer() {
-    currentState.sessionSeconds = 0;
-    const timerText = document.getElementById('session-timer-text');
-    
-    currentState.timerInterval = setInterval(() => {
-        currentState.sessionSeconds++;
-        const mins = String(Math.floor(currentState.sessionSeconds / 60)).padStart(2, '0');
-        const secs = String(currentState.sessionSeconds % 60).padStart(2, '0');
-        timerText.textContent = `${mins}:${secs}`;
-    }, 1000);
-}
-
-function stopTimer() {
-    if (currentState.timerInterval) {
-        clearInterval(currentState.timerInterval);
-    }
-}
-
-// Stop Camera
-function stopCameraTracking() {
-    stopTimer();
-    currentState.poseTrackingActive = false;
-    
-    if (cameraInstance) {
-        cameraInstance.stop();
-        cameraInstance = null;
-    }
-    
-    if (videoElement && videoElement.srcObject) {
-        const tracks = videoElement.srcObject.getTracks();
-        tracks.forEach(track => track.stop());
-        videoElement.srcObject = null;
-    }
-}
-
-// Confirm cancel session
-function confirmExitSession() {
-    if (confirm("Are you sure you want to quit the current exercise session? Your progress will not be logged.")) {
-        stopCameraTracking();
-        navigateTo('screen-patient-dashboard');
-    }
-}
-
-// Finish Exercise Session and show summary report
-function finishExerciseSession() {
-    stopCameraTracking();
-    speak("Exercise completed. Generating clinic progress report.");
-    
-    // Save details to display
-    const accuracy = currentState.sessionAccuracy || 92;
-    document.getElementById('summary-reps').textContent = `${currentState.completedReps} / ${currentState.targetReps}`;
-    document.getElementById('summary-full-circles').textContent = currentState.fullCircles;
-    
-    // Set 2 partial circles as default mock variations for completeness
-    currentState.partialCircles = currentState.completedReps > 2 ? 2 : 0;
-    document.getElementById('summary-partial-circles').textContent = currentState.partialCircles;
-    document.getElementById('summary-accuracy').textContent = `${accuracy}%`;
-    
-    const mins = String(Math.floor(currentState.sessionSeconds / 60)).padStart(2, '0');
-    const secs = String(currentState.sessionSeconds % 60).padStart(2, '0');
-    document.getElementById('summary-duration').textContent = `${mins}m ${secs}s`;
-    
-    document.getElementById('summary-type').textContent = `${currentState.selectedArm.toUpperCase()} ARM - ${currentState.selectedDirection === 'clockwise' ? 'CW' : 'CCW'}`;
-    
-    navigateTo('screen-session-summary');
-}
-
-// Trigger Client Side PDF Report Download Mock
-function mockPDFDownload() {
-    speak("Downloading report PDF");
-    
-    // Generate a simple CSV/Plain text file dynamically on the client side
-    const headers = "PhysioTrack AI - Exercise Performance Report\n";
-    const date = `Date: ${new Date().toLocaleDateString()}\n`;
-    const patient = "Patient Name: John Doe\n";
-    const details = `Metrics:\n- Reps: ${document.getElementById('summary-reps').textContent}\n- Full Circles: ${currentState.fullCircles}\n- Accuracy: ${currentState.sessionAccuracy}%\n- Duration: ${document.getElementById('summary-duration').textContent}\n- Guidance notes: Keep elbow locked close to body.`;
-    
-    const fileContent = headers + date + patient + details;
-    const blob = new Blob([fileContent], { type: 'text/plain' });
-    const url = URL.createObjectURL(blob);
-    
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `PhysioTrack_Session_Report_${Date.now()}.txt`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-}
-
-// Therapist detailed patient card view
-function showPatientDetails(name, injury, compliance, accuracy) {
-    alert(`PATIENT CARD:\n\nName: ${name}\nDiagnosis: ${injury}\nCompliance: ${compliance}\nExercise Accuracy: ${accuracy}\n\nNotes: Exercises completed correctly. ROM improved +4.5%.`);
-}
+/* init */
+updateRoleBadge();
+speak(TAMIL_PROMPTS.welcome);
