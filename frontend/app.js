@@ -2,45 +2,61 @@
    MULTILINGUAL SPEECH SYNTHESIS & COACHING QUEUE
    ========================================================================= */
 const TAMIL_PROMPTS = {
-  welcome: "வளைய சுழற்சி கண்காணிப்பு கருவிக்கு உங்களை வரவேற்கிறோம்.",
+  welcome: "வரவேற்கிறோம்.",
+  standInFront: "தயவுசெய்து கேமரா முன் நின்று கொள்ளுங்கள்.",
+  keepVisible: "உங்கள் கையை தெளிவாகக் காட்டுங்கள்.",
+  readyBegin: "நீங்கள் தயாராக இருக்கும்போது, சுழற்றத் தொடங்குங்கள்.",
+  keepRotating: "அருமை, தொடர்ந்து சுழற்றுங்கள்.",
+  oneRotation: "ஒரு முழு சுற்று முடிந்தது. அருமை!",
+  multiRotations: (n) => `அருமை! ${n} சுற்றுகள் முடிந்துள்ளன.`,
+  partialRotation: "பகுதி சுழற்சி கண்டறியப்பட்டது. தயவுசெய்து முழு சுற்றை முடிக்கவும்.",
+  movementStopped: "தயவுசெய்து உங்கள் கையைத் தொடர்ந்து சுழற்றுங்கள்.",
+  handNotVisible: "உங்கள் கை கேமராவில் தெரியவில்லை. தயவுசெய்து உங்கள் கையை கேமராவுக்குள் வைக்கவும்.",
+  wrongHand: "தயவுசெய்து தேர்ந்தெடுக்கப்பட்ட கையைப் பயன்படுத்தவும்.",
+  trackingLost: "கண்காணிப்பு துண்டிக்கப்பட்டது. தயவுசெய்து உங்கள் கையை மீண்டும் சரியான இடத்தில் வைக்கவும்.",
+  tooFast: "தயவுசெய்து இன்னும் மெதுவாகச் சுழற்றுங்கள்.",
+  tooSlow: "நீங்கள் இன்னும் கொஞ்சம் வேகமாகச் சுழற்றலாம்.",
+  exerciseCompleted: "பயிற்சி வெற்றிகரமாக முடிந்தது. மிகச் சிறந்த வேலை!",
+
+  langConfirmTamil: "தமிழ் குரல் வழிகாட்டி செயல்படுத்தப்பட்டது.",
   roleGate: "தொடர உங்கள் பங்கைத் தேர்ந்தெடுக்கவும்.",
   patientLogin: "நோயாளி உள்நுழைவு செய்யப்பட்டுள்ளது.",
   therapistLogin: "சிகிச்சையாளர் உள்நுழைவு செய்யப்பட்டுள்ளது.",
   cameraIdle: "கேமரா தயாராக உள்ளது.",
   cameraStart: "கேமரா ஆன் செய்யப்பட்டுள்ளது. தயவுசெய்து பின்னால் தள்ளி நில்லுங்கள்.",
   holdStill: "அப்படியே அசையாமல் நில்லுங்கள். ஆரம்ப நிலையை கணக்கிடுகிறோம்.",
-  calibSuccess: "ஆரம்ப நிலை பூட்டப்பட்டது. பயிற்சியை சுற்றத் தொடங்குங்கள்.",
-  repCWComplete: "வளஞ்சுழி சுற்று வெற்றிகரமாக முடிந்தது.",
-  repCCWComplete: "இடஞ்சுழி சுற்று வெற்றிகரமாக முடிந்தது.",
-  repPartial: "பாதி சுற்று மட்டுமே முடிந்தது.",
-  repIncorrect: "தவறான முறை. கையை வட்ட வடிவமாக மட்டுமே சுற்றவும்.",
-  directionChanged: "திசை மாறிவிட்டது. மீண்டும் சுற்றவும்.",
-  armNotDetected: "கை அடையாளம் காணப்படவில்லை. கேமராவின் முன் நில்லுங்கள்.",
+  calibSuccess: "நீங்கள் தயாராக இருக்கும்போது, சுழற்றத் தொடங்குங்கள்.",
   sessionSaved: "பயிற்சி முடிந்தது. உங்கள் விவரங்கள் சேமிக்கப்பட்டது.",
-  recalibrating: "மீண்டும் கணக்கிடப்படுகிறது.",
-  countFull: (n) => `சுற்று ${n} முடிந்தது. அருமை!`,
-  langConfirmTamil: "தமிழ் குரல் வழிகாட்டி செயல்படுத்தப்பட்டது."
+  recalibrating: "மீண்டும் கணக்கிடப்படுகிறது."
 };
 
 const ENGLISH_PROMPTS = {
-  welcome: "Welcome to the circular rotation tracker.",
+  welcome: "Welcome.",
+  standInFront: "Please stand in front of the camera.",
+  keepVisible: "Keep your hand clearly visible.",
+  readyBegin: "When you are ready, begin the rotation.",
+  keepRotating: "Good, keep rotating.",
+  oneRotation: "Excellent! One rotation completed.",
+  multiRotations: (n) => `Great! ${n} rotations completed.`,
+  partialRotation: "Partial rotation detected. Please complete the full rotation.",
+  movementStopped: "Please continue your hand rotation.",
+  handNotVisible: "Your hand is not visible. Please place your hand inside the camera view.",
+  wrongHand: "Please use the selected hand.",
+  trackingLost: "Tracking lost. Please reposition your hand.",
+  tooFast: "Please rotate more slowly.",
+  tooSlow: "You can rotate a little faster.",
+  exerciseCompleted: "Excellent work! Exercise completed successfully.",
+
+  langConfirmEnglish: "English voice guidance active.",
   roleGate: "Please select your role to continue.",
   patientLogin: "Patient signed in successfully.",
   therapistLogin: "Therapist signed in successfully.",
   cameraIdle: "Camera is ready.",
   cameraStart: "Camera is turned on. Please step back to show your full arm.",
   holdStill: "Hold still. We are calibrating your starting position.",
-  calibSuccess: "Starting position locked. You can start rotating your arm.",
-  repCWComplete: "Clockwise rotation completed successfully.",
-  repCCWComplete: "Counter-clockwise rotation completed successfully.",
-  repPartial: "Partial rotation only. Please complete the full circle.",
-  repIncorrect: "Incorrect movement. Please rotate your hand in a circular path.",
-  directionChanged: "Direction changed. Please start again.",
-  armNotDetected: "Arm not detected. Please stand in front of the camera.",
+  calibSuccess: "When you are ready, begin the rotation.",
   sessionSaved: "Exercise completed. Your session details are saved.",
-  recalibrating: "Recalibrating starting position.",
-  countFull: (n) => `Rotation ${n} completed. Well done!`,
-  langConfirmEnglish: "English voice guidance active."
+  recalibrating: "Recalibrating starting position."
 };
 
 // Global settings initialized from localStorage
@@ -73,6 +89,8 @@ if (typeof window !== 'undefined' && window.speechSynthesis) {
 let speechQueue = [];
 let speechTimeout = null;
 let synthSpeaking = false;
+let activeUtterances = []; // Prevent browser garbage collection from cutting off active speech
+let lastWrongHandSpokenTime = 0;
 
 function speak(promptKey, arg = null) {
   if (configMuted) return;
@@ -88,14 +106,14 @@ function speak(promptKey, arg = null) {
 }
 
 function enqueueSpeech(text, key) {
-  // Prevent duplicate messages queued concurrently (e.g. armNotDetected)
+  // Prevent duplicate messages queued concurrently
   if (speechQueue.some(item => item.key === key)) {
     return;
   }
 
   // Prioritize critical events by filtering out transient warnings
-  if (key === 'countFull' || key === 'sessionSaved' || key === 'calibSuccess') {
-    speechQueue = speechQueue.filter(item => item.key !== 'armNotDetected' && item.key !== 'directionChanged' && item.key !== 'holdStill');
+  if (key === 'countFull' || key === 'sessionSaved' || key === 'calibSuccess' || key === 'exerciseCompleted') {
+    speechQueue = speechQueue.filter(item => item.key !== 'armNotDetected' && item.key !== 'directionChanged' && item.key !== 'holdStill' && item.key !== 'handNotVisible' && item.key !== 'trackingLost');
   }
 
   speechQueue.push({ text, key });
@@ -117,6 +135,7 @@ function processSpeechQueue() {
   synthSpeaking = true;
 
   const utterance = new SpeechSynthesisUtterance(nextSpeech.text);
+  activeUtterances.push(utterance); // Prevent garbage collection
 
   if (configLanguage === 'ta') {
     utterance.lang = 'ta-IN';
@@ -135,6 +154,9 @@ function processSpeechQueue() {
   utterance.pitch = 1.0;
 
   utterance.onend = () => {
+    const idx = activeUtterances.indexOf(utterance);
+    if (idx > -1) activeUtterances.splice(idx, 1);
+    
     // Leave a 1.5-second silence gap before the next voice command
     setTimeout(() => {
       synthSpeaking = false;
@@ -142,7 +164,10 @@ function processSpeechQueue() {
     }, 1500);
   };
 
-  utterance.onerror = () => {
+  utterance.onerror = (e) => {
+    console.error("SpeechSynthesis error:", e);
+    const idx = activeUtterances.indexOf(utterance);
+    if (idx > -1) activeUtterances.splice(idx, 1);
     synthSpeaking = false;
     processSpeechQueue();
   };
@@ -160,6 +185,7 @@ function stopAllSpeech() {
   if (synth) {
     synth.cancel();
   }
+  activeUtterances = [];
   synthSpeaking = false;
 }
 
@@ -256,6 +282,9 @@ class RotationTracker {
     this.lastSeen = 0;
     this.stats = { full: 0, partial: 0, cw: 0, ccw: 0, incorrect: 0, accSum: 0, accCount: 0, reps: [] };
     this.lastSpokenState = null;
+    this.lastSpeedWarningTime = 0;
+    this.lastMovementTime = 0;
+    this.lastSpokenWarning = null;
   }
   reset(toIdle) {
     this.state = toIdle ? 'idle' : 'calibrating';
@@ -270,13 +299,26 @@ class RotationTracker {
     this.radiusHistory = [];
     this.timeHistory = [];
     this.lastSpokenState = null;
+    this.lastSpeedWarningTime = 0;
+    this.lastMovementTime = 0;
+    this.lastSpokenWarning = null;
   }
   notVisible() {
     this.message = 'Not detected';
     if (Date.now() - this.lastSeen > 1200 && this.state !== 'idle') {
       if (this.lastSpokenState !== 'notVisible') {
-        speak('armNotDetected');
+        speak('handNotVisible');
         this.lastSpokenState = 'notVisible';
+      }
+      this.reset(true);
+    }
+  }
+  lostTracking() {
+    this.message = 'Tracking lost';
+    if (Date.now() - this.lastSeen > 1200 && this.state !== 'idle') {
+      if (this.lastSpokenState !== 'trackingLost') {
+        speak('trackingLost');
+        this.lastSpokenState = 'trackingLost';
       }
       this.reset(true);
     }
@@ -337,7 +379,11 @@ class RotationTracker {
         this.angleDeltaHistory = [];
         this.radiusHistory = [radius];
         this.timeHistory = [now];
+        this.lastSpeedWarningTime = 0;
+        this.lastMovementTime = now;
+        this.lastSpokenWarning = null;
         this.message = 'Tracking rotation…';
+        speak('keepRotating');
         this.lastSpokenState = 'tracking';
       } else { this.message = 'Start Position Locked'; }
       return;
@@ -351,6 +397,8 @@ class RotationTracker {
 
       const dirSign = Math.sign(delta);
       if (Math.abs(delta) > 1.2) {
+        this.lastMovementTime = now;
+        this.lastSpokenWarning = null;
         if (this.direction === null) {
           const detectedDir = delta > 0 ? 'ccw' : 'cw';
           if (configDirection !== 'auto' && detectedDir !== configDirection) {
@@ -368,10 +416,40 @@ class RotationTracker {
         }
       }
 
+      // Check if movement stopped
+      if (now - this.lastMovementTime > 4000) {
+        if (this.lastSpokenWarning !== 'movementStopped') {
+          speak('movementStopped');
+          this.lastSpokenWarning = 'movementStopped';
+        }
+      }
+
       this.relAngle += delta;
       this.angleDeltaHistory.push(delta);
       this.radiusHistory.push(radius);
       this.timeHistory.push(now);
+
+      // Speed warning check
+      if (this.timeHistory.length > 10) {
+        const recentTime = (now - this.timeHistory[this.timeHistory.length - 10]) / 1000;
+        if (recentTime > 0.1) {
+          const recentAngles = this.angleDeltaHistory.slice(-10);
+          const sumAngle = recentAngles.reduce((a, b) => a + Math.abs(b), 0);
+          const vel = sumAngle / recentTime; // degrees per second
+          
+          if (vel > 280) { // Too fast
+            if (now - this.lastSpeedWarningTime > 8000) {
+              speak('tooFast');
+              this.lastSpeedWarningTime = now;
+            }
+          } else if (vel < 45 && vel > 2) { // Too slow
+            if (now - this.lastSpeedWarningTime > 8000) {
+              speak('tooSlow');
+              this.lastSpeedWarningTime = now;
+            }
+          }
+        }
+      }
 
       const dev = Math.abs(radius - this.referenceRadius) / this.referenceRadius;
       if (dev > CFG.radiusTolerance) this.badRadiusStreak++; else this.badRadiusStreak = Math.max(0, this.badRadiusStreak - 1);
@@ -415,7 +493,7 @@ class RotationTracker {
     } else {
       this.stats.partial++;
       this.message = 'Direction Changed — Restart Rotation';
-      speak('repPartial');
+      speak('partialRotation');
     }
     this.reset(false);
   }
@@ -428,11 +506,26 @@ class RotationTracker {
       this.stats.accCount++;
       this.stats.reps.push({ full: true, dir: this.direction, ...quality });
       this.message = `Rep complete — ${this.direction === 'cw' ? 'Clockwise' : 'Anti-clockwise'}`;
-      speak('countFull', this.stats.full);
+      
+      if (this.stats.full >= configTargetReps) {
+        speak('exerciseCompleted');
+        setTimeout(() => {
+          const stopBtn = document.getElementById('stopBtn');
+          if (stopBtn && stopBtn.style.display !== 'none') {
+            stopBtn.click();
+          }
+        }, 1500);
+      } else {
+        if (this.stats.full === 1) {
+          speak('oneRotation');
+        } else {
+          speak('multiRotations', this.stats.full);
+        }
+      }
     } else {
       this.stats.partial++;
       this.stats.reps.push({ full: false, dir: this.direction, ...quality });
-      speak('repPartial');
+      speak('partialRotation');
     }
     this.reset(false);
     this.state = 'calibrating';
@@ -691,7 +784,10 @@ document.getElementById('startBtn').addEventListener('click', async () => {
   running = true;
   camera = new Camera(videoEl, { onFrame: async () => { await pose.send({ image: videoEl }); }, width: 640, height: 480 });
   camera.start();
-  speak('cameraStart');
+  stopAllSpeech();
+  speak('welcome');
+  speak('standInFront');
+  speak('keepVisible');
 });
 
 document.getElementById('recalBtn').addEventListener('click', () => {
@@ -728,7 +824,11 @@ document.getElementById('stopBtn').addEventListener('click', async () => {
   document.getElementById('summary').classList.add('show');
   await saveSession(record);
   document.getElementById('saveNote').classList.add('show');
-  speak('sessionSaved');
+  
+  const completed = (trackerL.stats.full >= configTargetReps || trackerR.stats.full >= configTargetReps);
+  if (!completed) {
+    speak('sessionSaved');
+  }
 });
 
 function onResults(results) {
@@ -744,6 +844,35 @@ function onResults(results) {
   const now = Date.now();
   if (lm) {
     const map = currentSideMap();
+    
+    // Wrong Hand Detection
+    const leftWrist = lm[map.left.w];
+    const rightWrist = lm[map.right.w];
+    const leftShoulder = lm[map.left.s];
+    const rightShoulder = lm[map.right.s];
+
+    if (configArm === 'left' && rightWrist && rightShoulder && rightWrist.visibility > 0.5 && rightShoulder.visibility > 0.5) {
+      const dx = rightWrist.x - rightShoulder.x;
+      const dy = rightWrist.y - rightShoulder.y;
+      const rRad = Math.hypot(dx, dy);
+      if (rRad > 0.15 && (!leftWrist || leftWrist.visibility < 0.3)) {
+        if (now - lastWrongHandSpokenTime > 10000) {
+          speak('wrongHand');
+          lastWrongHandSpokenTime = now;
+        }
+      }
+    } else if (configArm === 'right' && leftWrist && leftShoulder && leftWrist.visibility > 0.5 && leftShoulder.visibility > 0.5) {
+      const dx = leftWrist.x - leftShoulder.x;
+      const dy = leftWrist.y - leftShoulder.y;
+      const lRad = Math.hypot(dx, dy);
+      if (lRad > 0.15 && (!rightWrist || rightWrist.visibility < 0.3)) {
+        if (now - lastWrongHandSpokenTime > 10000) {
+          speak('wrongHand');
+          lastWrongHandSpokenTime = now;
+        }
+      }
+    }
+
     if (configArm === 'both' || configArm === 'auto' || configArm === 'left') {
       processSide(trackerL, lm[map.left.s], lm[map.left.w], now);
     } else {
@@ -755,12 +884,16 @@ function onResults(results) {
       trackerR.notVisible();
     }
     drawSkeleton(lm, map);
-  } else { trackerL.notVisible(); trackerR.notVisible(); }
+  } else { 
+    trackerL.notVisible(); 
+    trackerR.notVisible(); 
+  }
   updateDashboard();
 }
 
 function processSide(tracker, shoulder, wrist, now) {
-  if (!shoulder || !wrist || shoulder.visibility < CFG.minVisibility || wrist.visibility < CFG.minVisibility) { tracker.notVisible(); return; }
+  if (!shoulder || !wrist) { tracker.notVisible(); return; }
+  if (shoulder.visibility < CFG.minVisibility || wrist.visibility < CFG.minVisibility) { tracker.lostTracking(); return; }
   tracker.update(shoulder, wrist, now);
 }
 
@@ -1359,6 +1492,7 @@ document.getElementById('langToggleGroup').querySelectorAll('.toggle-item').forE
     btn.classList.add('active');
     configLanguage = btn.dataset.value;
     try { localStorage.setItem('arc_language', configLanguage); } catch (e) {}
+    stopAllSpeech();
     speak(configLanguage === 'ta' ? 'langConfirmTamil' : 'langConfirmEnglish');
   });
 });
