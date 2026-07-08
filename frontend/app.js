@@ -17,6 +17,8 @@ const TAMIL_PROMPTS = {
   tooFast: "தயவுசெய்து இன்னும் மெதுவாகச் சுழற்றுங்கள்.",
   tooSlow: "நீங்கள் இன்னும் கொஞ்சம் வேகமாகச் சுழற்றலாம்.",
   exerciseCompleted: "பயிற்சி வெற்றிகரமாக முடிந்தது. மிகச் சிறந்த வேலை!",
+  directionChanged: "திசை மாறிவிட்டது. மீண்டும் சுற்றவும்.",
+  repIncorrect: "தவறான முறை. கையை வட்ட வடிவமாக மட்டுமே சுற்றவும்.",
 
   langConfirmTamil: "தமிழ் குரல் வழிகாட்டி செயல்படுத்தப்பட்டது.",
   roleGate: "தொடர உங்கள் பங்கைத் தேர்ந்தெடுக்கவும்.",
@@ -46,6 +48,8 @@ const ENGLISH_PROMPTS = {
   tooFast: "Please rotate more slowly.",
   tooSlow: "You can rotate a little faster.",
   exerciseCompleted: "Excellent work! Exercise completed successfully.",
+  directionChanged: "Direction changed. Please start again.",
+  repIncorrect: "Incorrect movement. Please rotate your hand in a circular path.",
 
   langConfirmEnglish: "English voice guidance active.",
   roleGate: "Please select your role to continue.",
@@ -88,6 +92,7 @@ if (typeof window !== 'undefined' && window.speechSynthesis) {
 
 let speechQueue = [];
 let speechTimeout = null;
+let speechSafetyTimeout = null;
 let synthSpeaking = false;
 let activeUtterances = []; // Prevent browser garbage collection from cutting off active speech
 let lastWrongHandSpokenTime = 0;
@@ -153,7 +158,22 @@ function processSpeechQueue() {
 
   utterance.pitch = 1.0;
 
+  // Set safety watchdog timeout (10 seconds max per utterance) to recover from browser hangs
+  if (speechSafetyTimeout) clearTimeout(speechSafetyTimeout);
+  speechSafetyTimeout = setTimeout(() => {
+    console.warn("SpeechSynthesis watchdog timeout triggered. Recovering...");
+    const idx = activeUtterances.indexOf(utterance);
+    if (idx > -1) activeUtterances.splice(idx, 1);
+    synth.cancel();
+    synthSpeaking = false;
+    processSpeechQueue();
+  }, 10000);
+
   utterance.onend = () => {
+    if (speechSafetyTimeout) {
+      clearTimeout(speechSafetyTimeout);
+      speechSafetyTimeout = null;
+    }
     const idx = activeUtterances.indexOf(utterance);
     if (idx > -1) activeUtterances.splice(idx, 1);
     
@@ -166,6 +186,10 @@ function processSpeechQueue() {
 
   utterance.onerror = (e) => {
     console.error("SpeechSynthesis error:", e);
+    if (speechSafetyTimeout) {
+      clearTimeout(speechSafetyTimeout);
+      speechSafetyTimeout = null;
+    }
     const idx = activeUtterances.indexOf(utterance);
     if (idx > -1) activeUtterances.splice(idx, 1);
     synthSpeaking = false;
@@ -180,6 +204,10 @@ function stopAllSpeech() {
   if (speechTimeout) {
     clearTimeout(speechTimeout);
     speechTimeout = null;
+  }
+  if (speechSafetyTimeout) {
+    clearTimeout(speechSafetyTimeout);
+    speechSafetyTimeout = null;
   }
   const synth = window.speechSynthesis;
   if (synth) {
