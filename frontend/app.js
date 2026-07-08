@@ -1,5 +1,5 @@
 /* =========================================================================
-   TAMIL SPEECH SYNTHESIS / COACHING SYSTEM
+   MULTILINGUAL SPEECH SYNTHESIS & COACHING QUEUE
    ========================================================================= */
 const TAMIL_PROMPTS = {
   welcome: "வளைய சுழற்சி கண்காணிப்பு கருவிக்கு உங்களை வரவேற்கிறோம்.",
@@ -18,8 +18,49 @@ const TAMIL_PROMPTS = {
   armNotDetected: "கை அடையாளம் காணப்படவில்லை. கேமராவின் முன் நில்லுங்கள்.",
   sessionSaved: "பயிற்சி முடிந்தது. உங்கள் விவரங்கள் சேமிக்கப்பட்டது.",
   recalibrating: "மீண்டும் கணக்கிடப்படுகிறது.",
-  countFull: (n) => `சுற்று ${n} முடிந்தது. அருமை!`
+  countFull: (n) => `சுற்று ${n} முடிந்தது. அருமை!`,
+  langConfirmTamil: "தமிழ் குரல் வழிகாட்டி செயல்படுத்தப்பட்டது."
 };
+
+const ENGLISH_PROMPTS = {
+  welcome: "Welcome to the circular rotation tracker.",
+  roleGate: "Please select your role to continue.",
+  patientLogin: "Patient signed in successfully.",
+  therapistLogin: "Therapist signed in successfully.",
+  cameraIdle: "Camera is ready.",
+  cameraStart: "Camera is turned on. Please step back to show your full arm.",
+  holdStill: "Hold still. We are calibrating your starting position.",
+  calibSuccess: "Starting position locked. You can start rotating your arm.",
+  repCWComplete: "Clockwise rotation completed successfully.",
+  repCCWComplete: "Counter-clockwise rotation completed successfully.",
+  repPartial: "Partial rotation only. Please complete the full circle.",
+  repIncorrect: "Incorrect movement. Please rotate your hand in a circular path.",
+  directionChanged: "Direction changed. Please start again.",
+  armNotDetected: "Arm not detected. Please stand in front of the camera.",
+  sessionSaved: "Exercise completed. Your session details are saved.",
+  recalibrating: "Recalibrating starting position.",
+  countFull: (n) => `Rotation ${n} completed. Well done!`,
+  langConfirmEnglish: "English voice guidance active."
+};
+
+// Global settings initialized from localStorage
+let configLanguage = 'en';
+try {
+  const savedLang = localStorage.getItem('arc_language');
+  if (savedLang) configLanguage = savedLang;
+} catch (e) {}
+
+let configMuted = false;
+try {
+  const savedMuted = localStorage.getItem('arc_muted');
+  if (savedMuted !== null) configMuted = savedMuted === '1';
+} catch (e) {}
+
+let configTheme = 'light';
+try {
+  const savedTheme = localStorage.getItem('arc_theme');
+  if (savedTheme) configTheme = savedTheme;
+} catch (e) {}
 
 // Ensure voices are loaded on voiceschanged event
 if (typeof window !== 'undefined' && window.speechSynthesis) {
@@ -29,24 +70,97 @@ if (typeof window !== 'undefined' && window.speechSynthesis) {
   }
 }
 
-function speak(text) {
-  if (!configTamilVoice) return;
-  const synth = window.speechSynthesis;
-  if (!synth) return;
-  if (synth.speaking) {
-    synth.cancel();
+let speechQueue = [];
+let speechTimeout = null;
+let synthSpeaking = false;
+
+function speak(promptKey, arg = null) {
+  if (configMuted) return;
+
+  const prompts = configLanguage === 'ta' ? TAMIL_PROMPTS : ENGLISH_PROMPTS;
+  let text = prompts[promptKey];
+  if (typeof text === 'function') {
+    text = text(arg);
   }
-  const utterance = new SpeechSynthesisUtterance(text);
-  utterance.lang = 'ta-IN';
-  utterance.rate = 0.95; // Slightly slower for Tamil pronunciation clarity
+  if (!text) return;
+
+  enqueueSpeech(text, promptKey);
+}
+
+function enqueueSpeech(text, key) {
+  // Prevent duplicate messages queued concurrently (e.g. armNotDetected)
+  if (speechQueue.some(item => item.key === key)) {
+    return;
+  }
+
+  // Prioritize critical events by filtering out transient warnings
+  if (key === 'countFull' || key === 'sessionSaved' || key === 'calibSuccess') {
+    speechQueue = speechQueue.filter(item => item.key !== 'armNotDetected' && item.key !== 'directionChanged' && item.key !== 'holdStill');
+  }
+
+  speechQueue.push({ text, key });
+  processSpeechQueue();
+}
+
+function processSpeechQueue() {
+  const synth = window.speechSynthesis;
+  if (!synth || speechQueue.length === 0 || synthSpeaking) return;
+
+  if (synth.speaking) {
+    if (!speechTimeout) {
+      speechTimeout = setTimeout(processSpeechQueue, 250);
+    }
+    return;
+  }
+
+  const nextSpeech = speechQueue.shift();
+  synthSpeaking = true;
+
+  const utterance = new SpeechSynthesisUtterance(nextSpeech.text);
+
+  if (configLanguage === 'ta') {
+    utterance.lang = 'ta-IN';
+    utterance.rate = 0.72; // Paced slowly for clear Tamil pronunciation
+    const voices = synth.getVoices();
+    const tamilVoice = voices.find(v => v.lang.startsWith('ta'));
+    if (tamilVoice) utterance.voice = tamilVoice;
+  } else {
+    utterance.lang = 'en-US';
+    utterance.rate = 0.70; // Paced slowly for elderly patients
+    const voices = synth.getVoices();
+    const englishVoice = voices.find(v => v.lang.startsWith('en'));
+    if (englishVoice) utterance.voice = englishVoice;
+  }
+
   utterance.pitch = 1.0;
 
-  const voices = synth.getVoices();
-  const tamilVoice = voices.find(v => v.lang.startsWith('ta'));
-  if (tamilVoice) {
-    utterance.voice = tamilVoice;
-  }
+  utterance.onend = () => {
+    // Leave a 1.5-second silence gap before the next voice command
+    setTimeout(() => {
+      synthSpeaking = false;
+      processSpeechQueue();
+    }, 1500);
+  };
+
+  utterance.onerror = () => {
+    synthSpeaking = false;
+    processSpeechQueue();
+  };
+
   synth.speak(utterance);
+}
+
+function stopAllSpeech() {
+  speechQueue = [];
+  if (speechTimeout) {
+    clearTimeout(speechTimeout);
+    speechTimeout = null;
+  }
+  const synth = window.speechSynthesis;
+  if (synth) {
+    synth.cancel();
+  }
+  synthSpeaking = false;
 }
 
 /* =========================================================================
@@ -161,7 +275,7 @@ class RotationTracker {
     this.message = 'Not detected';
     if (Date.now() - this.lastSeen > 1200 && this.state !== 'idle') {
       if (this.lastSpokenState !== 'notVisible') {
-        speak(TAMIL_PROMPTS.armNotDetected);
+        speak('armNotDetected');
         this.lastSpokenState = 'notVisible';
       }
       this.reset(true);
@@ -188,7 +302,7 @@ class RotationTracker {
 
     if (this.state === 'calibrating') {
       if (this.lastSpokenState !== 'calibrating') {
-        speak(TAMIL_PROMPTS.holdStill);
+        speak('holdStill');
         this.lastSpokenState = 'calibrating';
       }
       this.calibBuffer.push({ x: wrist.x, y: wrist.y, r: radius, a: rawAngle, t: now });
@@ -203,7 +317,7 @@ class RotationTracker {
           this.startPoint = { x: wrist.x, y: wrist.y };
           this.state = 'locked';
           this.message = 'Start Position Locked';
-          speak(TAMIL_PROMPTS.calibSuccess);
+          speak('calibSuccess');
           this.lastSpokenState = 'locked';
         } else { this.message = 'Hold still to calibrate…'; }
       } else { this.message = 'Hold still to calibrate…'; }
@@ -293,15 +407,15 @@ class RotationTracker {
   }
   _abortRep(reason) {
     if (reason === 'reversal' || reason === 'direction_mismatch') {
-      speak(TAMIL_PROMPTS.directionChanged);
+      speak('directionChanged');
     } else if (this.checkpointIndex < 4) {
       this.stats.incorrect++;
       this.message = reason === 'noncircular' ? 'Not Circular — Incorrect Attempt' : 'Incorrect Attempt';
-      speak(TAMIL_PROMPTS.repIncorrect);
+      speak('repIncorrect');
     } else {
       this.stats.partial++;
       this.message = 'Direction Changed — Restart Rotation';
-      speak(TAMIL_PROMPTS.repPartial);
+      speak('repPartial');
     }
     this.reset(false);
   }
@@ -314,11 +428,11 @@ class RotationTracker {
       this.stats.accCount++;
       this.stats.reps.push({ full: true, dir: this.direction, ...quality });
       this.message = `Rep complete — ${this.direction === 'cw' ? 'Clockwise' : 'Anti-clockwise'}`;
-      speak(TAMIL_PROMPTS.countFull(this.stats.full));
+      speak('countFull', this.stats.full);
     } else {
       this.stats.partial++;
       this.stats.reps.push({ full: false, dir: this.direction, ...quality });
-      speak(TAMIL_PROMPTS.repPartial);
+      speak('repPartial');
     }
     this.reset(false);
     this.state = 'calibrating';
@@ -332,14 +446,16 @@ class RotationTracker {
     const smoothness = 1 - Math.min(1, Math.sqrt(varD) / Math.max(1, meanD));
     const totalTime = (this.timeHistory[this.timeHistory.length - 1] - this.timeHistory[0]) / 1000;
     const angularVelocity = totalTime > 0 ? 360 / totalTime : 0;
-    const overall = Math.max(0, Math.min(100, (radiusScore * 0.45 + smoothness * 0.35 + 0.2) * 100));
+    const circularityPct = Math.round(radiusScore * 100);
+    const smoothnessPct = Math.round(smoothness * 100);
+    const overall = Math.round((circularityPct * 0.60) + (smoothnessPct * 0.40));
     return {
       avgRadius: this.radiusHistory.reduce((a, b) => a + b, 0) / this.radiusHistory.length,
       maxRadiusErrorPct: maxErr * 100,
       avgAngularVelocity: angularVelocity,
-      smoothnessPct: smoothness * 100,
-      circularityPct: radiusScore * 100,
-      trajectoryAccuracyPct: radiusScore * 100,
+      smoothnessPct,
+      circularityPct,
+      trajectoryAccuracyPct: circularityPct,
       overall
     };
   }
@@ -421,8 +537,8 @@ function updateGauge(g, angleDeg, checkpointIndex) {
    ========================================================================= */
 const trackerL = new RotationTracker('left');
 const trackerR = new RotationTracker('right');
-const gaugeL = buildGauge(document.getElementById('gaugeWrapL'), '#4DD8E8');
-const gaugeR = buildGauge(document.getElementById('gaugeWrapR'), '#FFB13D');
+const gaugeL = buildGauge(document.getElementById('gaugeWrapL'), 'var(--left)');
+const gaugeR = buildGauge(document.getElementById('gaugeWrapR'), 'var(--right)');
 
 let sessionStartTime = null;
 let running = false;
@@ -431,7 +547,6 @@ let currentTherapist = null;   // {name}
 let configArm = 'auto'; // 'auto', 'both', 'left', 'right'
 let configDirection = 'auto'; // 'auto', 'cw', 'ccw'
 let configTargetReps = 10;
-let configTamilVoice = true;
 
 const views = ['view-gate', 'view-patient-login', 'view-patient-dashboard', 'view-patient-setup', 'view-therapist-login', 'view-tracker', 'view-dashboard', 'view-detail'];
 function showView(id) {
@@ -522,7 +637,7 @@ document.getElementById('patientLoginBtn').addEventListener('click', async () =>
   updateRoleBadge();
   await loadPatientDashboard();
   showView('view-patient-dashboard');
-  speak(TAMIL_PROMPTS.patientLogin);
+  speak('patientLogin');
 });
 
 document.getElementById('therapistLoginBtn').addEventListener('click', async () => {
@@ -533,7 +648,7 @@ document.getElementById('therapistLoginBtn').addEventListener('click', async () 
   updateRoleBadge();
   showView('view-dashboard');
   await loadDashboard();
-  speak(TAMIL_PROMPTS.therapistLogin);
+  speak('therapistLogin');
 });
 
 document.getElementById('refreshDashBtn').addEventListener('click', loadDashboard);
@@ -576,13 +691,13 @@ document.getElementById('startBtn').addEventListener('click', async () => {
   running = true;
   camera = new Camera(videoEl, { onFrame: async () => { await pose.send({ image: videoEl }); }, width: 640, height: 480 });
   camera.start();
-  speak(TAMIL_PROMPTS.cameraStart);
+  speak('cameraStart');
 });
 
 document.getElementById('recalBtn').addEventListener('click', () => {
   trackerL.reset(true);
   trackerR.reset(true);
-  speak(TAMIL_PROMPTS.recalibrating);
+  speak('recalibrating');
 });
 
 function setSwapUI() {
@@ -613,7 +728,7 @@ document.getElementById('stopBtn').addEventListener('click', async () => {
   document.getElementById('summary').classList.add('show');
   await saveSession(record);
   document.getElementById('saveNote').classList.add('show');
-  speak(TAMIL_PROMPTS.sessionSaved);
+  speak('sessionSaved');
 });
 
 function onResults(results) {
@@ -671,8 +786,13 @@ function drawSkeleton(lm, map) {
       ctx.stroke(); ctx.globalAlpha = 1;
     }
   }
-  drawArm(map.left.s, map.left.e, map.left.w, '#4DD8E8', trackerL);
-  drawArm(map.right.s, map.right.e, map.right.w, '#FFB13D', trackerR);
+  function getThemeColor(varName, fallback) {
+    return getComputedStyle(document.documentElement).getPropertyValue(varName).trim() || fallback;
+  }
+  const leftColor = getThemeColor('--left', '#0284C7');
+  const rightColor = getThemeColor('--right', '#EA580C');
+  drawArm(map.left.s, map.left.e, map.left.w, leftColor, trackerL);
+  drawArm(map.right.s, map.right.e, map.right.w, rightColor, trackerR);
   ctx.restore();
 }
 
@@ -692,6 +812,12 @@ function updateDashboard() {
   document.getElementById('lCCW').textContent = trackerL.stats.ccw;
   document.getElementById('lBad').textContent = trackerL.stats.incorrect;
   document.getElementById('lAcc').textContent = fmtAcc(trackerL.avgAccuracy());
+  
+  const avgCircL = trackerL.stats.accCount ? Math.round(trackerL.stats.reps.filter(r => r.full).reduce((a, r) => a + r.circularityPct, 0) / trackerL.stats.accCount) : null;
+  const avgSmoothL = trackerL.stats.accCount ? Math.round(trackerL.stats.reps.filter(r => r.full).reduce((a, r) => a + r.smoothnessPct, 0) / trackerL.stats.accCount) : null;
+  document.getElementById('lCirc').textContent = fmtAcc(avgCircL);
+  document.getElementById('lSmooth').textContent = fmtAcc(avgSmoothL);
+  
   document.getElementById('dirBadgeL').textContent = stateLabel(trackerL);
   updateGauge(gaugeL, trackerL.currentAngleDisplay, trackerL.checkpointIndex);
   document.getElementById('topLeftLabel').textContent = 'LEFT: ' + (trackerL.state === 'tracking' ? 'ACTIVE' : trackerL.state === 'locked' ? 'READY' : trackerL.state === 'calibrating' ? 'CALIBRATING' : '—');
@@ -702,6 +828,12 @@ function updateDashboard() {
   document.getElementById('rCCW').textContent = trackerR.stats.ccw;
   document.getElementById('rBad').textContent = trackerR.stats.incorrect;
   document.getElementById('rAcc').textContent = fmtAcc(trackerR.avgAccuracy());
+  
+  const avgCircR = trackerR.stats.accCount ? Math.round(trackerR.stats.reps.filter(r => r.full).reduce((a, r) => a + r.circularityPct, 0) / trackerR.stats.accCount) : null;
+  const avgSmoothR = trackerR.stats.accCount ? Math.round(trackerR.stats.reps.filter(r => r.full).reduce((a, r) => a + r.smoothnessPct, 0) / trackerR.stats.accCount) : null;
+  document.getElementById('rCirc').textContent = fmtAcc(avgCircR);
+  document.getElementById('rSmooth').textContent = fmtAcc(avgSmoothR);
+  
   document.getElementById('dirBadgeR').textContent = stateLabel(trackerR);
   updateGauge(gaugeR, trackerR.currentAngleDisplay, trackerR.checkpointIndex);
   document.getElementById('topRightLabel').textContent = 'RIGHT: ' + (trackerR.state === 'tracking' ? 'ACTIVE' : trackerR.state === 'locked' ? 'READY' : trackerR.state === 'calibrating' ? 'CALIBRATING' : '—');
@@ -734,9 +866,13 @@ function updateDashboard() {
    SESSION RECORD / SUMMARY / PDF  (shared between live + historical views)
    ========================================================================= */
 function armRecordFromTracker(t) {
+  const repsFull = t.stats.reps.filter(r => r.full);
+  const avgCircularity = t.stats.accCount ? Math.round(repsFull.reduce((sum, r) => sum + r.circularityPct, 0) / t.stats.accCount) : null;
+  const avgSmoothness = t.stats.accCount ? Math.round(repsFull.reduce((sum, r) => sum + r.smoothnessPct, 0) / t.stats.accCount) : null;
   return {
     full: t.stats.full, partial: t.stats.partial, cw: t.stats.cw, ccw: t.stats.ccw,
-    incorrect: t.stats.incorrect, avgAccuracy: t.avgAccuracy(), repCount: t.stats.reps.length
+    incorrect: t.stats.incorrect, avgAccuracy: t.avgAccuracy(),
+    avgCircularity, avgSmoothness, repCount: t.stats.reps.length, reps: t.stats.reps
   };
 }
 
@@ -769,6 +905,8 @@ function armSummaryRows(a) {
     ['Anti-clockwise Rotations', a.ccw],
     ['Incorrect Attempts', a.incorrect],
     ['Average Accuracy', fmtAcc(a.avgAccuracy)],
+    ['Circularity (Shape)', fmtAcc(a.avgCircularity)],
+    ['Smoothness (Speed)', fmtAcc(a.avgSmoothness)]
   ];
 }
 
@@ -851,7 +989,7 @@ function generatePDF(record) {
   doc.text(`${mm}:${ss}`, 172, y + 8);
   doc.text(`${record.combined.full} Cycles`, 172, y + 14);
   doc.text(record.combined.accuracy === null ? '—' : `${record.combined.accuracy}%`, 172, y + 20);
-  doc.text(configTamilVoice ? 'Enabled (Tamil)' : 'Disabled', 172, y + 26);
+  doc.text(configMuted ? 'Muted' : `Enabled (${configLanguage === 'ta' ? 'Tamil' : 'English'})`, 172, y + 26);
 
   y += 42;
 
@@ -876,11 +1014,13 @@ function generatePDF(record) {
   // Table rows
   const tableData = [
     ['Full Rotations Completed', record.left.full, record.right.full],
-    ['Partial Rotations completed', record.left.partial, record.right.partial],
-    ['Incorrect/Non-circular attempts', record.left.incorrect, record.right.incorrect],
+    ['Partial Rotations Completed', record.left.partial, record.right.partial],
+    ['Incorrect/Non-circular Attempts', record.left.incorrect, record.right.incorrect],
     ['Clockwise Rotations (CW)', record.left.cw, record.right.cw],
     ['Anti-Clockwise Rotations (CCW)', record.left.ccw, record.right.ccw],
-    ['Average Cycle Accuracy', record.left.avgAccuracy === null ? '—' : `${record.left.avgAccuracy}%`, record.right.avgAccuracy === null ? '—' : `${record.right.avgAccuracy}%`]
+    ['Average Cycle Accuracy', record.left.avgAccuracy === null ? '—' : `${record.left.avgAccuracy}%`, record.right.avgAccuracy === null ? '—' : `${record.right.avgAccuracy}%`],
+    ['Circularity Accuracy (Shape)', record.left.avgCircularity === null || record.left.avgCircularity === undefined ? '—' : `${record.left.avgCircularity}%`, record.right.avgCircularity === null || record.right.avgCircularity === undefined ? '—' : `${record.right.avgCircularity}%`],
+    ['Movement Smoothness (Speed)', record.left.avgSmoothness === null || record.left.avgSmoothness === undefined ? '—' : `${record.left.avgSmoothness}%`, record.right.avgSmoothness === null || record.right.avgSmoothness === undefined ? '—' : `${record.right.avgSmoothness}%`]
   ];
 
   doc.setFont('helvetica', 'normal');
@@ -1212,8 +1352,27 @@ document.getElementById('repsIncBtn').addEventListener('click', () => {
   document.getElementById('repsValText').textContent = configTargetReps;
 });
 
-document.getElementById('tamilVoiceCheck').addEventListener('change', (e) => {
-  configTamilVoice = e.target.checked;
+// Language selector toggles
+document.getElementById('langToggleGroup').querySelectorAll('.toggle-item').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.getElementById('langToggleGroup').querySelectorAll('.toggle-item').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    configLanguage = btn.dataset.value;
+    try { localStorage.setItem('arc_language', configLanguage); } catch (e) {}
+    speak(configLanguage === 'ta' ? 'langConfirmTamil' : 'langConfirmEnglish');
+  });
+});
+
+// Voice active toggle checkbox listener
+document.getElementById('voiceEnableCheck').addEventListener('change', (e) => {
+  configMuted = !e.target.checked;
+  try { localStorage.setItem('arc_muted', configMuted ? '1' : '0'); } catch (e) {}
+  if (configMuted) {
+    stopAllSpeech();
+  } else {
+    speak('welcome');
+  }
+  updateMuteHeaderUI();
 });
 
 // Setup navigation buttons
@@ -1427,6 +1586,72 @@ function showPatientSessionDetail(record) {
   wrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
+/* UI Theme & Mute Synchronization Functions */
+function updateThemeUI() {
+  const isDark = configTheme === 'dark';
+  document.documentElement.classList.toggle('dark-theme', isDark);
+
+  const themeIcon = document.getElementById('themeIcon');
+  if (themeIcon) {
+    if (isDark) {
+      themeIcon.innerHTML = `<circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>`;
+      document.getElementById('themeBtn').title = "Switch to Light Theme";
+    } else {
+      themeIcon.innerHTML = `<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>`;
+      document.getElementById('themeBtn').title = "Switch to Dark Theme";
+    }
+  }
+}
+
+function updateMuteHeaderUI() {
+  const muteIcon = document.getElementById('muteIcon');
+  if (muteIcon) {
+    if (configMuted) {
+      muteIcon.innerHTML = `<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><line x1="23" y1="9" x2="17" y2="15"></line><line x1="17" y1="9" x2="23" y2="15"></line>`;
+      document.getElementById('muteBtn').title = "Unmute Voice Guidance";
+    } else {
+      muteIcon.innerHTML = `<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path>`;
+      document.getElementById('muteBtn').title = "Mute Voice Guidance";
+    }
+  }
+}
+
+function initSettingsUI() {
+  updateThemeUI();
+  updateMuteHeaderUI();
+
+  const check = document.getElementById('voiceEnableCheck');
+  if (check) check.checked = !configMuted;
+
+  const langGroup = document.getElementById('langToggleGroup');
+  if (langGroup) {
+    langGroup.querySelectorAll('.toggle-item').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.value === configLanguage);
+    });
+  }
+}
+
+// Bind header action events
+document.getElementById('themeBtn').addEventListener('click', () => {
+  configTheme = configTheme === 'light' ? 'dark' : 'light';
+  try { localStorage.setItem('arc_theme', configTheme); } catch (e) {}
+  updateThemeUI();
+});
+
+document.getElementById('muteBtn').addEventListener('click', () => {
+  configMuted = !configMuted;
+  try { localStorage.setItem('arc_muted', configMuted ? '1' : '0'); } catch (e) {}
+  if (configMuted) {
+    stopAllSpeech();
+  } else {
+    speak('welcome');
+  }
+  updateMuteHeaderUI();
+  const check = document.getElementById('voiceEnableCheck');
+  if (check) check.checked = !configMuted;
+});
+
 /* init */
 updateRoleBadge();
-speak(TAMIL_PROMPTS.welcome);
+initSettingsUI();
+speak('welcome');

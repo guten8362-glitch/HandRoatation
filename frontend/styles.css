@@ -1,4 +1,26 @@
 :root {
+  /* Light Theme Variables (Default) */
+  --bg: #F3F7F9;
+  --panel: #FFFFFF;
+  --panel-2: #E6EDF2;
+  --panel-3: #F8FAFC;
+  --grid: #CBD5E1;
+  --hair: #E2E8F0;
+  --text: #0F172A;
+  --text-dim: #334155;
+  --text-faint: #64748B;
+  --left: #0284C7;
+  --left-soft: rgba(2, 132, 199, 0.08);
+  --right: #EA580C;
+  --right-soft: rgba(234, 88, 12, 0.08);
+  --good: #059669;
+  --bad: #DC2626;
+  --warn: #D97706;
+  --radius: 12px;
+}
+
+:root.dark-theme {
+  /* Dark Theme Variables */
   --bg: #0A0E10;
   --panel: #12181A;
   --panel-2: #161D20;
@@ -15,7 +37,6 @@
   --good: #5BDE8B;
   --bad: #FF5C6C;
   --warn: #F2C744;
-  --radius: 10px;
 }
 
 * {
@@ -29,13 +50,20 @@ html, body {
 
 body {
   background:
-    radial-gradient(ellipse 900px 500px at 15% -10%, rgba(77, 216, 232, .05), transparent 60%),
-    radial-gradient(ellipse 900px 500px at 90% 0%, rgba(255, 177, 61, .05), transparent 60%),
+    radial-gradient(ellipse 900px 500px at 15% -10%, rgba(2, 132, 199, .04), transparent 60%),
+    radial-gradient(ellipse 900px 500px at 90% 0%, rgba(234, 88, 12, .04), transparent 60%),
     var(--bg);
   color: var(--text);
   font-family: 'Space Grotesk', sans-serif;
   min-height: 100vh;
   padding: 28px 20px 60px;
+}
+
+:root.dark-theme body {
+  background:
+    radial-gradient(ellipse 900px 500px at 15% -10%, rgba(77, 216, 232, .05), transparent 60%),
+    radial-gradient(ellipse 900px 500px at 90% 0%, rgba(255, 177, 61, .05), transparent 60%),
+    var(--bg);
 }
 
 .mono {
@@ -423,33 +451,59 @@ header {
   transform: translateY(-2px);
 }
 
+/* Default Light Theme Buttons */
 .btn-primary {
+  background: linear-gradient(135deg, var(--left), #0284C7);
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(2, 132, 199, 0.16);
+}
+.btn-primary:hover:not(:disabled) {
+  box-shadow: 0 6px 16px rgba(2, 132, 199, 0.25);
+}
+
+.btn-amber {
+  background: linear-gradient(135deg, var(--right), #B45309);
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(217, 119, 6, 0.16);
+}
+.btn-amber:hover:not(:disabled) {
+  box-shadow: 0 6px 16px rgba(217, 119, 6, 0.25);
+}
+
+.btn-stop {
+  background: linear-gradient(135deg, var(--bad), #B91C1C);
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(220, 38, 38, 0.16);
+}
+.btn-stop:hover:not(:disabled) {
+  box-shadow: 0 6px 16px rgba(220, 38, 38, 0.25);
+}
+
+/* Dark Theme Button Overrides */
+:root.dark-theme .btn-primary {
   background: linear-gradient(135deg, var(--left), #2FA9BA);
   color: #00191c;
   box-shadow: 0 6px 18px rgba(77, 216, 232, .22);
 }
-
-.btn-primary:hover:not(:disabled) {
+:root.dark-theme .btn-primary:hover:not(:disabled) {
   box-shadow: 0 10px 24px rgba(77, 216, 232, .32);
 }
 
-.btn-amber {
+:root.dark-theme .btn-amber {
   background: linear-gradient(135deg, var(--right), #C97A1B);
   color: #231200;
   box-shadow: 0 6px 18px rgba(255, 177, 61, .22);
 }
-
-.btn-amber:hover:not(:disabled) {
+:root.dark-theme .btn-amber:hover:not(:disabled) {
   box-shadow: 0 10px 24px rgba(255, 177, 61, .32);
 }
 
-.btn-stop {
+:root.dark-theme .btn-stop {
   background: linear-gradient(135deg, var(--bad), #C23848);
   color: #2a0407;
   box-shadow: 0 6px 18px rgba(255, 92, 108, .2);
 }
-
-.btn-stop:hover:not(:disabled) {
+:root.dark-theme .btn-stop:hover:not(:disabled) {
   box-shadow: 0 10px 24px rgba(255, 92, 108, .3);
 }
 
@@ -630,6 +684,8 @@ header {
   width: 100%;
   aspect-ratio: 1 / 1;
   margin: 4px 0 6px;
+  flex-shrink: 0;
+  min-height: 180px;
 }
 
 .gauge-wrap svg {
@@ -1320,5 +1376,217 @@ footer {
 .switch-control input:checked + .switch-slider:before {
   transform: translateX(20px);
   background-color: var(--left);
+}
+
+/* =========================================================================
+   THEME TRANSITIONS, SHADOWS & CUSTOM CONTROLS
+   ========================================================================= */
+
+/* Smooth Transitions for Theme Switch */
+html, body, .panel, .login-card, .role-card, .strip .cell, .patient-card, .arm-card, .combined-card, .mini-stat, .switch-wrap, .weekly-bar-chart, input, textarea, button, header, footer {
+  transition: background-color 0.3s ease, border-color 0.3s ease, color 0.3s ease, box-shadow 0.3s ease, transform 0.15s ease;
+}
+
+/* Light Theme Card Shadows (Soft Slate Grey) */
+.login-card, .panel, .role-card, .strip .cell, .patient-card, .arm-card, .combined-card {
+  box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.05), 0 8px 10px -6px rgba(15, 23, 42, 0.05);
+}
+
+/* Dark Theme Card Shadows (Deep Black) */
+:root.dark-theme .login-card,
+:root.dark-theme .panel,
+:root.dark-theme .role-card,
+:root.dark-theme .strip .cell,
+:root.dark-theme .patient-card,
+:root.dark-theme .arm-card,
+:root.dark-theme .combined-card {
+  box-shadow: 0 12px 36px rgba(0, 0, 0, .4);
+}
+
+/* Header Controls Layout */
+.header-controls {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.icon-btn {
+  background: var(--panel);
+  border: 1px solid var(--hair);
+  color: var(--text-dim);
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  box-shadow: 0 4px 6px -1px rgba(15, 23, 42, 0.05);
+}
+
+.icon-btn:hover {
+  color: var(--text);
+  border-color: var(--text-faint);
+  transform: translateY(-1px);
+}
+
+.icon-btn svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* =========================================================================
+   RESPONSIVE LAYOUT OVERRIDES (MOBILE & TABLET SUPPORT)
+   ========================================================================= */
+
+/* Tablets & Small Desktops (max-width: 980px) */
+@media (max-width: 980px) {
+  .stage {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+}
+
+/* Mobile Devices (max-width: 600px) */
+@media (max-width: 600px) {
+  header {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 14px;
+    padding-bottom: 14px;
+  }
+  
+  .brand {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 8px;
+  }
+
+  .header-right {
+    flex-direction: column;
+    align-items: center;
+    width: 100%;
+    gap: 12px;
+  }
+
+  .header-controls {
+    justify-content: center;
+    width: 100%;
+  }
+
+  .role-badge {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .status-pill {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .patient-dash-grid {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+
+  .config-toggle-group {
+    flex-direction: column;
+    border: none;
+    gap: 6px;
+  }
+
+  .config-toggle-group .toggle-item {
+    width: 100%;
+    text-align: center;
+    border: 1px solid var(--hair);
+    border-radius: 8px !important; /* Override standard row rounding */
+  }
+
+  .gauge-wrap {
+    min-height: 140px;
+    max-width: 220px;
+    margin: 4px auto;
+  }
+}
+
+/* Very Small Mobile Screens (max-width: 480px) */
+@media (max-width: 480px) {
+  body {
+    padding: 16px 12px 40px;
+  }
+
+  .login-card {
+    margin: 20px auto;
+    padding: 24px 16px;
+    border-radius: 12px;
+  }
+
+  .gate h2 {
+    font-size: 24px;
+  }
+
+  .role-card {
+    width: 100%;
+    max-width: 100%;
+    padding: 24px 16px;
+  }
+
+  .strip {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .combined-card {
+    grid-template-columns: 1fr;
+  }
+
+  .mini-stats {
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+
+  .mini-stat {
+    padding: 7px 8px;
+  }
+
+  .mini-stat .v {
+    font-size: 14px;
+  }
+
+  .mini-stat .l {
+    font-size: 8.5px;
+  }
+
+  .sessions-table th, 
+  .sessions-table td {
+    padding: 8px 6px;
+    font-size: 11px;
+  }
+
+  .sessions-table th {
+    font-size: 8px;
+  }
+
+  .summary-head {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  .summary-head h2 {
+    text-align: center;
+  }
+
+  .summary-head div {
+    flex-direction: column;
+    width: 100%;
+  }
+
+  .summary-head div button {
+    width: 100%;
+  }
 }
 

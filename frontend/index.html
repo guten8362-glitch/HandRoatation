@@ -11,6 +11,16 @@
   <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils@0.3.1675466862/camera_utils.js" crossorigin="anonymous"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <link rel="stylesheet" href="styles.css?v=2.0">
+  <script>
+    (function() {
+      const savedTheme = localStorage.getItem('arc_theme') || 'light';
+      if (savedTheme === 'dark') {
+        document.documentElement.classList.add('dark-theme');
+      } else {
+        document.documentElement.classList.remove('dark-theme');
+      }
+    })();
+  </script>
 </head>
 <body>
   <div class="wrap">
@@ -24,6 +34,23 @@
         </div>
       </div>
       <div class="header-right">
+        <!-- Universal Action Controls -->
+        <div class="header-controls">
+          <button class="icon-btn" id="muteBtn" title="Toggle Voice Guidance Mute">
+            <!-- Default: Speaker Icon (unmuted) -->
+            <svg id="muteIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+              <path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+            </svg>
+          </button>
+          <button class="icon-btn" id="themeBtn" title="Toggle Light/Dark Theme">
+            <!-- Default: Moon Icon (since light theme is active, clicking switches to dark) -->
+            <svg id="themeIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+            </svg>
+          </button>
+        </div>
+        
         <div class="role-badge" id="roleBadge" style="display:none;">
           <span></span>
           <button class="switch-link" id="switchRoleBtn">Switch</button>
@@ -195,13 +222,21 @@
           <div class="hint">Your daily remaining target is calculated automatically.</div>
         </div>
 
-        <!-- Voice Guidance Switch -->
+        <!-- Voice Guidance Configuration -->
         <div class="field" style="margin-top: 20px;">
-          <label>Tamil Audio Coaching</label>
+          <label>Voice Guidance Language</label>
+          <div class="config-toggle-group" id="langToggleGroup">
+            <button class="toggle-item active" data-value="en">English (ஆங்கிலம்)</button>
+            <button class="toggle-item" data-value="ta">Tamil (தமிழ்)</button>
+          </div>
+        </div>
+
+        <div class="field" style="margin-top: 20px;">
+          <label>Voice Guidance Audio</label>
           <div class="switch-wrap">
-            <span class="switch-label">Enable Real-Time Tamil Feedback</span>
+            <span class="switch-label">Enable Voice Guidance Commands</span>
             <label class="switch-control">
-              <input type="checkbox" id="tamilVoiceCheck" checked>
+              <input type="checkbox" id="voiceEnableCheck" checked>
               <span class="switch-slider"></span>
             </label>
           </div>
@@ -250,6 +285,8 @@
             <div class="mini-stat"><div class="v" id="lCCW">0</div><div class="l">Anti-CW</div></div>
             <div class="mini-stat"><div class="v" id="lBad">0</div><div class="l">Incorrect</div></div>
             <div class="mini-stat"><div class="v" id="lAcc">—</div><div class="l">Accuracy</div></div>
+            <div class="mini-stat"><div class="v" id="lCirc">—</div><div class="l">Circularity</div></div>
+            <div class="mini-stat"><div class="v" id="lSmooth">—</div><div class="l">Smoothness</div></div>
           </div>
         </div>
 
@@ -296,6 +333,8 @@
             <div class="mini-stat"><div class="v" id="rCCW">0</div><div class="l">Anti-CW</div></div>
             <div class="mini-stat"><div class="v" id="rBad">0</div><div class="l">Incorrect</div></div>
             <div class="mini-stat"><div class="v" id="rAcc">—</div><div class="l">Accuracy</div></div>
+            <div class="mini-stat"><div class="v" id="rCirc">—</div><div class="l">Circularity</div></div>
+            <div class="mini-stat"><div class="v" id="rSmooth">—</div><div class="l">Smoothness</div></div>
           </div>
         </div>
       </div>
