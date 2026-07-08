@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NeuraSafe - Advanced ICU Telemetry Center</title>
+    <!-- Fonts & Icons -->
+    <link
+        href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;700&display=swap"
+        rel="stylesheet">
+    <link href="https://fonts.googleapis.com/icon?family=Material+Icons+Round" rel="stylesheet">
+    <!-- Custom CSS -->
+    <link rel="stylesheet" href="css/style.css?v=3.0">
+</head>
+
+<body class="telemetry-theme camera-only-mode">
+    <!-- Ambient Radial Glows -->
+    <div class="holographic-bg"></div>
+    <div class="aurora-green" id="ambient-glow"></div>
+
+    <!-- Center Camera Screen Container -->
+    <div class="center-camera-wrapper">
+        <div class="viewport-card" id="main-feed-card">
+            <!-- Offscreen Webcam Stream Video Element -->
+            <video id="webcam-video" autoplay playsinline muted style="display:none;"></video>
+
+            <!-- The Video Canvas -->
+            <div class="hologram-viewport-container">
+                <canvas id="video-canvas" width="640" height="480"></canvas>
+                
+                <!-- Voice Visualizer Waveform Canvas -->
+                <canvas id="voice-visualizer" width="640" height="60" style="display:none;"></canvas>
+
+                <!-- Silent placeholder while connecting -->
+                <div class="feed-placeholder" id="feed-loader">
+                    <div class="pulse-ring"></div>
+                    <p>INITIALIZING FEED STREAM...</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Floating Controls Drawer at the Bottom -->
+    <div class="floating-settings-drawer">
+        <div class="drawer-handle">
+            <span class="material-icons-round">settings</span>
+            <span class="handle-text">CONTROLS</span>
+        </div>
+        <div class="drawer-content">
+
+            <!-- Column 1: Brand -->
+            <div class="drawer-group brand-group">
+                <span class="material-icons-round brand-orb">security</span>
+                <div class="brand-info">
+                    <h4>NeuraSafe AI</h4>
+                    <span>Live Tracking</span>
+                </div>
+            </div>
+
+            <!-- Column 2: Pose Override -->
+            <div class="control-section" id="override-controls">
+                <span class="section-label">Pose Override</span>
+                <div class="deck-buttons" id="pose-buttons">
+                    <button class="deck-btn active" data-pose="auto">Auto AI</button>
+                    <button class="deck-btn" data-pose="sleeping">Sleeping</button>
+                    <button class="deck-btn" data-pose="lying">Lying</button>
+                    <button class="deck-btn" data-pose="sitting">Sitting</button>
+                    <button class="deck-btn" data-pose="sitting_edge">Edge</button>
+                    <button class="deck-btn" data-pose="standing">Standing</button>
+                    <button class="deck-btn" data-pose="outside">Outside</button>
+                </div>
+            </div>
+
+            <!-- Column 3: O2 Override -->
+            <div class="control-section">
+                <span class="section-label">O2 Override</span>
+                <div class="deck-buttons" id="o2-buttons">
+                    <button class="deck-btn active" data-o2="auto">Auto AI</button>
+                    <button class="deck-btn" data-o2="correctly_worn">On Face</button>
+                    <button class="deck-btn" data-o2="partially_removed">Slipped</button>
+                    <button class="deck-btn" data-o2="hanging_neck">On Neck</button>
+                    <button class="deck-btn" data-o2="removed">Removed</button>
+                </div>
+            </div>
+
+            <!-- Column 4: Nebulizer Toggles -->
+            <div class="control-section toggles">
+                <span class="section-label">Nebulizer</span>
+                <div class="deck-toggle">
+                    <label class="switch">
+                        <input type="checkbox" id="neb-treatment-toggle" checked>
+                        <span class="slider round"></span>
+                    </label>
+                    <span class="control-label">Treatment Active</span>
+                </div>
+                <div class="deck-toggle">
+                    <label class="switch">
+                        <input type="checkbox" id="neb-mask-toggle" checked>
+                        <span class="slider round"></span>
+                    </label>
+                    <span class="control-label">Mask On</span>
+                </div>
+            </div>
+
+            <!-- Column 5: Voice & Night Controls -->
+            <div class="control-section toggles">
+                <span class="section-label">Voice &amp; Vision</span>
+                <div class="deck-toggle">
+                    <label class="switch">
+                        <input type="checkbox" id="talkback-toggle">
+                        <span class="slider round"></span>
+                    </label>
+                    <span class="control-label">Talk-Back TTS</span>
+                </div>
+                <div class="tts-lang-selector">
+                    <button class="tts-lang-btn active" data-lang="en" title="Speak in English">🇬🇧 EN</button>
+                    <button class="tts-lang-btn" data-lang="ta" title="தமிழில் பேசு">🇮🇳 தமிழ்</button>
+                </div>
+                <div class="deck-toggle">
+                    <label class="switch">
+                        <input type="checkbox" id="lights-off-toggle">
+                        <span class="slider round"></span>
+                    </label>
+                    <span class="control-label">Night Vision</span>
+                </div>
+                <div class="deck-toggle">
+                    <label class="switch">
+                        <input type="checkbox" id="intercom-toggle">
+                        <span class="slider round"></span>
+                    </label>
+                    <span class="control-label">Mic Intercom</span>
+                </div>
+            </div>
+
+            <!-- Column 6: Buzzer -->
+            <div class="drawer-group buzzer-group">
+                <button id="mute-buzzer-btn" class="glow-audio-btn">
+                    <span class="material-icons-round">volume_up</span>
+                    <span class="btn-text">BUZZER ON</span>
+                </button>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- Hidden elements required by existing app.js logic to prevent reference errors -->
+    <div style="display:none;">
+        <div id="clock"></div>
+        <div id="critical-overlay"></div>
+        <div id="hud-pose"></div>
+        <div id="hud-occupancy"></div>
+        <div id="hud-o2"></div>
+        <div id="hud-nebulizer"></div>
+        <div id="confidence-fill"></div>
+        <div id="hud-confidence-val"></div>
+        <div id="patient-safety-badge"></div>
+        <div id="o2-icon-box"></div>
+        <div id="neb-icon-box"></div>
+        <div id="camera-fps"></div>
+        <div id="camera-latency"></div>
+        <div id="push-banner"></div>
+        <div id="push-banner-title"></div>
+        <div id="push-banner-body"></div>
+        <div id="phone-notifs"></div>
+        <div id="phone-vitals-status-box"></div>
+        <div id="phone-patient-state"></div>
+        <div id="patient-safety-orb"></div>
+        <div id="overall-status-badge"></div>
+        <div id="overall-status-text"></div>
+        <div id="snapshot-modal"></div>
+        <div id="modal-snapshot-img"></div>
+        <div id="modal-alert-type"></div>
+        <div id="modal-alert-time"></div>
+        <div id="modal-alert-desc"></div>
+        <button id="close-modal-btn"></button>
+    </div>
+
+    <!-- App JS -->
+    <script src="js/app.js?v=4.1"></script>
+</body>
+
+</html>
