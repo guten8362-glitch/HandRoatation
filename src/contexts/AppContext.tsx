@@ -8,14 +8,11 @@ import {
   PageRoute,
   Patient,
   PhysicalExercise,
-  DeviceConfig,
   MedicalNotification,
-  ESP32Data,
   ExerciseSession,
 } from '../types';
 import {
   INITIAL_PATIENTS,
-  INITIAL_DEVICES,
   PHYSICAL_EXERCISES,
   INITIAL_NOTIFICATIONS,
 } from '../dummy/data';
@@ -27,8 +24,7 @@ interface AppContextType {
   setPatients: React.Dispatch<React.SetStateAction<Patient[]>>;
   selectedPatient: Patient;
   setSelectedPatient: (patient: Patient) => void;
-  devices: DeviceConfig[];
-  setDevices: React.Dispatch<React.SetStateAction<DeviceConfig[]>>;
+
   notifications: MedicalNotification[];
   setNotifications: React.Dispatch<React.SetStateAction<MedicalNotification[]>>;
   exerciseLibrary: PhysicalExercise[];
@@ -41,7 +37,7 @@ interface AppContextType {
   isSessionPaused: boolean;
   selectedExercise: PhysicalExercise;
   setSelectedExercise: (exercise: PhysicalExercise) => void;
-  liveData: ESP32Data;
+
   sessionReps: number;
   sessionMaxAngle: number;
   sessionMinAngle: number;
@@ -66,10 +62,10 @@ interface AppContextType {
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [currentRoute, setCurrentRoute] = useState<PageRoute>('dashboard');
+  const [currentRoute, setCurrentRoute] = useState<PageRoute>('live-session');
   const [patients, setPatients] = useState<Patient[]>(INITIAL_PATIENTS);
   const [selectedPatient, setSelectedPatientInternal] = useState<Patient>(INITIAL_PATIENTS[0]);
-  const [devices, setDevices] = useState<DeviceConfig[]>(INITIAL_DEVICES);
+
   const [notifications, setNotifications] = useState<MedicalNotification[]>(INITIAL_NOTIFICATIONS);
   const [exerciseLibrary] = useState<PhysicalExercise[]>(PHYSICAL_EXERCISES);
 
@@ -90,20 +86,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [voiceCoachInstruction, setVoiceCoachInstruction] = useState('Press START to begin sensor tracking.');
   const [posturalAlertActive, setPosturalAlertActive] = useState(false);
   const [isCalibrating, setIsCalibrating] = useState(false);
-
-  // Live Telemetry matching JSON layout
-  const [liveData, setLiveData] = useState<ESP32Data>({
-    deviceId: 'ESP-001',
-    timestamp: new Date().toISOString(),
-    battery: 92,
-    signal: 95,
-    sensor1: { pitch: 0, roll: 0, yaw: 0 },
-    sensor2: { pitch: 0, roll: 0, yaw: 0 },
-    jointAngle: 0,
-    rom: 0,
-    movement: 'STATIONARY',
-    exercise: PHYSICAL_EXERCISES[0].name,
-  });
 
   const timerRef = useRef<NodeJS.Timeout | null>(null);
   const tickRef = useRef<NodeJS.Timeout | null>(null);
@@ -130,13 +112,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     // Simulate a multi-step calibration
     await new Promise((resolve) => setTimeout(resolve, 2000));
     
-    setDevices(prev =>
-      prev.map(d =>
-        d.id === 'ESP-001' || d.id === 'ESP-002'
-          ? { ...d, status: 'Connected', calibrationOffset: 0.0, sensorHealth: 'Healthy' }
-          : d
-      )
-    );
     setIsCalibrating(false);
     setVoiceCoachInstruction('Calibration completed. Sensors set to zero offset.');
     
@@ -166,8 +141,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setPosturalAlertActive(false);
     setVoiceCoachInstruction('Starting motion tracking. Begin your first movement.');
 
-    // Adjust device state
-    setDevices(prev => prev.map(d => d.id === 'ESP-001' ? { ...d, status: 'Connected' } : d));
   };
 
   // Pause Active Exercise Session
@@ -177,77 +150,87 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   // Stop Session & Save
-  const stopSession = (save = true) => {
+  // Stop Session & Save
+  const stopSession = (stats?: any) => {
     setIsSessionRunning(false);
     setIsSessionPaused(false);
 
     if (timerRef.current) clearInterval(timerRef.current);
     if (tickRef.current) clearInterval(tickRef.current);
 
-    if (save && sessionReps > 0) {
-      // Calculate clinical metrics
-      const calculatedRom = sessionMaxAngle - Math.max(0, sessionMinAngle === 180 ? 0 : sessionMinAngle);
-      const targetDifference = selectedExercise.targetAngle - sessionMaxAngle;
-      const targetPercent = Math.min(100, Math.round((sessionMaxAngle / selectedExercise.targetAngle) * 100));
+    // Support both the old (save boolean) and new (stats object) signatures
+    const save = typeof stats === 'boolean' ? stats : true;
+    const sessionData = typeof stats === 'object' ? stats : null;
+
+    const finalDuration = sessionData ? sessionData.duration : sessionDuration;
+    const finalReps = sessionData ? sessionData.reps : sessionReps;
+    const finalMax = sessionData ? sessionData.maxAngle : sessionMaxAngle;
+    const finalMin = sessionData ? sessionData.minAngle : (sessionMinAngle === 180 ? 0 : sessionMinAngle);
+    const finalRom = sessionData ? sessionData.rom : (finalMax - finalMin);
+    const finalActiveSide = sessionData?.activeSide || 'UNKNOWN';
+    const finalQuality = sessionData?.quality || 100;
+    
+    // We must ALWAYS create a session object so the Summary screen can render it!
+    const newSession: ExerciseSession = {
+      id: 'S-' + (Date.now() % 100000),
+      date: new Date().toISOString().split('T')[0],
+      exerciseName: selectedExercise.name,
+      duration: finalDuration,
+      repsCompleted: finalReps,
+      repsTarget: selectedExercise.reps,
+      maxAngle: finalMax,
+      minAngle: finalMin,
+      rom: finalRom,
+      qualityScore: finalQuality,
+      painLevel: 2, 
+      clinicianNotes: `Session completed on ${finalActiveSide} side. ROM achieved ${finalRom}° (Target: ${selectedExercise.targetAngle}°).`,
+      averageAngle: 0,
+      repData: []
+    };
+
+    if (save) {
+      setLastCompletedSession(newSession);
       
-      const newSession: ExerciseSession = {
-        id: 'S-' + (Date.now() % 100000),
-        date: new Date().toISOString().split('T')[0],
-        exerciseName: selectedExercise.name,
-        duration: sessionDuration,
-        repsCompleted: sessionReps,
-        repsTarget: selectedExercise.reps,
-        maxAngle: sessionMaxAngle,
-        minAngle: sessionMinAngle === 180 ? 0 : sessionMinAngle,
-        rom: calculatedRom,
-        qualityScore: Math.round(90 - Math.abs(100 - targetPercent) * 0.3 - (posturalAlertActive ? 15 : 0)),
-        painLevel: 2, // Standard base pain simulation
-        clinicianNotes: `Session completed successfully. ROM achieved ${calculatedRom}° (Target: ${selectedExercise.targetAngle}°). Movement quality and path tracking was highly symmetrical.`
-      };
+      // Only append to patient history if they actually did reps
+      if (finalReps > 0) {
+        setPatients(prev =>
+          prev.map(p => {
+            if (p.id === selectedPatient.id) {
+              const updatedRomHistory = [...p.romHistory];
+              updatedRomHistory.push({
+                date: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+                angle: finalMax,
+                targetAngle: selectedExercise.targetAngle,
+                painLevel: 2,
+              });
 
-      // Append session and update patient ROM history
-      setPatients(prev =>
-        prev.map(p => {
-          if (p.id === selectedPatient.id) {
-            // Update rom history if this is their main joint exercise
-            const updatedRomHistory = [...p.romHistory];
-            // If we have existing rom history, push a new point or update today's
-            updatedRomHistory.push({
-              date: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
-              angle: sessionMaxAngle,
-              targetAngle: selectedExercise.targetAngle,
-              painLevel: 2,
-            });
+              const newProgress = Math.min(100, Math.round(p.progress + (finalMax >= selectedExercise.targetAngle ? 3 : 1)));
 
-            // Update overall progress percentage
-            const newProgress = Math.min(100, Math.round(p.progress + (sessionMaxAngle >= selectedExercise.targetAngle ? 3 : 1)));
+              const updatedPatient: Patient = {
+                ...p,
+                sessions: [newSession, ...p.sessions],
+                romHistory: updatedRomHistory,
+                progress: newProgress,
+                lastVisit: new Date().toISOString().split('T')[0],
+              };
 
-            const updatedPatient: Patient = {
-              ...p,
-              sessions: [newSession, ...p.sessions],
-              romHistory: updatedRomHistory,
-              progress: newProgress,
-              lastVisit: new Date().toISOString().split('T')[0],
-            };
+              setTimeout(() => setSelectedPatientInternal(updatedPatient), 0);
+              return updatedPatient;
+            }
+            return p;
+          })
+        );
 
-            // Keep reference sync
-            setTimeout(() => setSelectedPatientInternal(updatedPatient), 0);
-            return updatedPatient;
-          }
-          return p;
-        })
-      );
-
-      // Create completion notification
-      const newNotif: MedicalNotification = {
-        id: 'n_comp_' + Date.now(),
-        time: 'Just now',
-        type: 'success',
-        message: `${selectedPatient.name} completed ${selectedExercise.name} session with ${sessionReps} reps. ROM: ${calculatedRom}°.`,
-        read: false,
-        patientId: selectedPatient.id,
-      };
-      setNotifications(prev => [newNotif, ...prev]);
+        const newNotif: MedicalNotification = {
+          id: 'n_comp_' + Date.now(),
+          time: 'Just now',
+          type: 'success',
+          message: `${selectedPatient.name} completed ${selectedExercise.name} session with ${finalReps} reps. ROM: ${finalRom}°.`,
+          read: false,
+          patientId: selectedPatient.id,
+        };
+        setNotifications(prev => [newNotif, ...prev]);
+      }
     }
 
     setVoiceCoachInstruction('Session ended. Telemetry saved to patient clinical log.');
@@ -260,120 +243,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       timerRef.current = setInterval(() => {
         setSessionDuration(prev => prev + 1);
       }, 1000);
-
-      // 2. High-frequency 200ms Telemetry Generator
-      tickRef.current = setInterval(() => {
-        simulationTime.current += 0.2;
-        const elapsed = simulationTime.current;
-
-        // Custom cycle mapping for rehabilitation exercises
-        // Each full cycle takes 6 seconds: 2.5s ascent, 1s isometric hold, 2.5s descent
-        const cycleDuration = 6;
-        const phase = (elapsed % cycleDuration) / cycleDuration;
-
-        // Peak and base thresholds based on exercise selection
-        const targetPeak = selectedExercise.targetAngle;
-        const activeRomLimit = targetPeak * 0.92; // Sarah Jenkins is at 92% of full target
-        const startAngle = 10; // resting joint angle
-
-        let angle = startAngle;
-        let mState: 'UP' | 'DOWN' | 'STATIONARY' | 'HOLD' = 'STATIONARY';
-
-        // Phase mappings for the 6-second cycle
-        if (phase < 0.42) {
-          // Ascent (0% to 42% of the period)
-          const norm = phase / 0.42;
-          const eased = Math.sin((norm * Math.PI) / 2); // Sine ease-out
-          angle = startAngle + (activeRomLimit - startAngle) * eased;
-          mState = 'UP';
-        } else if (phase >= 0.42 && phase < 0.58) {
-          // Isometric Peak Hold (42% to 58% of the period)
-          angle = activeRomLimit;
-          mState = 'HOLD';
-        } else {
-          // Controlled Descent (58% to 100% of the period)
-          const norm = (phase - 0.58) / 0.42;
-          const eased = Math.cos((norm * Math.PI) / 2); // Cosine ease-in
-          angle = startAngle + (activeRomLimit - startAngle) * eased;
-          mState = 'DOWN';
-        }
-
-        // Apply a high-end physiological micro-tremor jitter (±0.4°) for device realism
-        const tremor = (Math.sin(elapsed * 22) + Math.cos(elapsed * 15)) * 0.3;
-        const finalAngle = Math.max(0, parseFloat((angle + tremor).toFixed(1)));
-
-        // Live battery drain simulation
-        const currentBattery = Math.max(0, 92 - Math.floor(elapsed / 120));
-
-        // Intermittent posturing alert simulation (e.g. leaning in cycle 3)
-        let simulatedPosturalSway = false;
-        let s2Pitch = parseFloat((4 + Math.sin(elapsed) * 1.5).toFixed(1));
-        
-        if (alertOnPosturalSway && elapsed > 12 && elapsed < 20) {
-          simulatedPosturalSway = true;
-          s2Pitch = parseFloat((18 + Math.cos(elapsed * 2) * 3).toFixed(1)); // elevated torso lean
-        }
-
-        // Active Repetition Incrementor
-        // Triggers once per cycle completion (crossing 100% threshold)
-        let nextReps = sessionReps;
-        if (phase < prevRepPhaseRef.current) {
-          nextReps += 1;
-          setSessionReps(nextReps);
-
-          // Clinical Voice feedback at rep milestone
-          if (coachingVoiceEnabled) {
-            if (nextReps === selectedExercise.reps) {
-              setVoiceCoachInstruction(`Target repetitions reached. Squeeze and slowly complete the final hold.`);
-            } else {
-              setVoiceCoachInstruction(`Repetition ${nextReps} complete. Maintain control on the way down.`);
-            }
-          }
-        }
-        prevRepPhaseRef.current = phase;
-
-        // Dynamic min/max logging
-        setSessionMaxAngle(prev => Math.max(prev, finalAngle));
-        setSessionMinAngle(prev => Math.min(prev, finalAngle));
-
-        // Postural validation
-        setPosturalAlertActive(simulatedPosturalSway);
-        if (simulatedPosturalSway && coachingVoiceEnabled) {
-          setVoiceCoachInstruction('Clinician Warning: Torso compensation detected. Sit straight.');
-        } else if (!simulatedPosturalSway && mState === 'HOLD' && coachingVoiceEnabled) {
-          setVoiceCoachInstruction('Excellent peak elevation! Hold state locked.');
-        } else if (!simulatedPosturalSway && mState === 'UP' && coachingVoiceEnabled && finalAngle < 40) {
-          setVoiceCoachInstruction('Smooth ascent. Keep elbow extended.');
-        }
-
-        // Update real-time ESP32 packet
-        setLiveData({
-          deviceId: 'ESP-001',
-          timestamp: new Date().toISOString(),
-          battery: currentBattery,
-          signal: Math.floor(95 + (Math.sin(elapsed) * 3)),
-          sensor1: {
-            pitch: finalAngle,
-            roll: parseFloat((3 + Math.sin(elapsed * 2) * 1).toFixed(1)),
-            yaw: parseFloat((10 + Math.cos(elapsed) * 2).toFixed(1)),
-          },
-          sensor2: {
-            pitch: s2Pitch,
-            roll: parseFloat((1.5 + Math.sin(elapsed * 3) * 0.5).toFixed(1)),
-            yaw: parseFloat((5 + Math.cos(elapsed * 1.5) * 1).toFixed(1)),
-          },
-          jointAngle: finalAngle,
-          rom: Math.round(sessionMaxAngle),
-          movement: mState,
-          exercise: selectedExercise.name,
-        });
-
-      }, 200);
     }
 
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
-      if (tickRef.current) clearInterval(tickRef.current);
     };
   }, [isSessionRunning, isSessionPaused, selectedExercise, sessionReps, alertOnPosturalSway, coachingVoiceEnabled, sessionMaxAngle]);
 
@@ -386,8 +259,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setPatients,
         selectedPatient,
         setSelectedPatient,
-        devices,
-        setDevices,
         notifications,
         setNotifications,
         exerciseLibrary,
@@ -400,7 +271,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         pauseSession,
         selectedExercise,
         setSelectedExercise,
-        liveData,
         sessionReps,
         sessionMaxAngle,
         sessionMinAngle,

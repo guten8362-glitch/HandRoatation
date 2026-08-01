@@ -212,6 +212,75 @@ export const Reports: React.FC = () => {
           </div>
         </div>
 
+        {/* Detailed Exercise Session History */}
+        <div className="space-y-6">
+          <h3 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-100 pb-1">
+            Detailed Exercise Session History
+          </h3>
+          {selectedPatient.sessions.length > 0 ? (
+            <div className="space-y-8">
+              {selectedPatient.sessions.map((session, idx) => (
+                <div key={idx} className="bg-slate-50 border border-slate-200 rounded-xl p-6">
+                  <div className="flex justify-between items-center border-b border-slate-200 pb-4 mb-4">
+                    <div>
+                      <h4 className="text-sm font-bold text-slate-900 uppercase tracking-tight">{session.exerciseName}</h4>
+                      <p className="text-[10px] font-mono text-slate-500 mt-1">Date: {session.date} • ID: {session.id}</p>
+                    </div>
+                    <div className="text-right">
+                      <span className="block text-[10px] font-bold text-slate-400 uppercase">Average Angle</span>
+                      <span className="block text-lg font-black text-blue-600 font-mono mt-0.5">{session.averageAngle || session.maxAngle}°</span>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-3 gap-4 text-center mb-6">
+                    <div>
+                      <span className="block text-[9px] font-bold text-slate-400 uppercase">Total Time</span>
+                      <span className="block text-sm font-bold text-slate-800 font-mono">{Math.floor(session.duration/60).toString().padStart(2,'0')}:{(session.duration%60).toString().padStart(2,'0')}</span>
+                    </div>
+                    <div>
+                      <span className="block text-[9px] font-bold text-slate-400 uppercase">Total Reps</span>
+                      <span className="block text-sm font-bold text-slate-800 font-mono">{session.repsCompleted}</span>
+                    </div>
+                    <div>
+                      <span className="block text-[9px] font-bold text-slate-400 uppercase">ROM Score</span>
+                      <span className="block text-sm font-bold text-emerald-600 font-mono">{session.qualityScore}%</span>
+                    </div>
+                  </div>
+                  
+                  {/* Time vs Angle Table */}
+                  <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-slate-100 border-b border-slate-200">
+                        <tr>
+                          <th className="py-2 px-3 font-bold text-slate-600 uppercase text-[9px]">Rep #</th>
+                          <th className="py-2 px-3 font-bold text-slate-600 uppercase text-[9px]">Timestamp</th>
+                          <th className="py-2 px-3 font-bold text-slate-600 uppercase text-[9px] text-right">Peak Angle</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 font-mono text-slate-600">
+                        {session.repData && session.repData.length > 0 ? (
+                          session.repData.map((rep, repIdx) => (
+                            <tr key={repIdx}>
+                              <td className="py-2 px-3">{repIdx + 1}</td>
+                              <td className="py-2 px-3">{rep.time}</td>
+                              <td className="py-2 px-3 text-right font-bold text-slate-800">{rep.angle}°</td>
+                            </tr>
+                          ))
+                        ) : (
+                          <tr>
+                            <td colSpan={3} className="py-4 px-3 text-center italic text-slate-400">No time-series repetition data available.</td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-xs text-slate-400 italic">No session history available.</p>
+          )}
+        </div>
+
         {/* Practitioner Clinical Assessment Text */}
         <div className="space-y-3">
           <h3 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-100 pb-1">

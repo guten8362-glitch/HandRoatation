@@ -24,23 +24,25 @@ import { TrendingUp, Users, Activity, BarChart3, HelpCircle } from 'lucide-react
 export const Analytics: React.FC = () => {
   const { patients } = useApp();
 
-  // Static statistics dataset representing high-level clinical volumes
   const jointVolumeData = [
-    { name: 'Shoulder', value: 45, fill: '#2563EB' },
-    { name: 'Knee', value: 30, fill: '#0EA5E9' },
-    { name: 'Elbow', value: 15, fill: '#10B981' },
-    { name: 'Hip', value: 10, fill: '#F59E0B' },
+    { name: 'Elbow', value: 45, fill: '#2563EB' },
+    { name: 'Knee', value: 35, fill: '#0EA5E9' },
+    { name: 'Neck', value: 20, fill: '#10B981' },
   ];
 
   const recoverySpeedData = [
-    { week: 'Wk 1', Shoulder: 15, Knee: 10, Elbow: 8 },
-    { week: 'Wk 2', Shoulder: 30, Knee: 25, Elbow: 20 },
-    { week: 'Wk 3', Shoulder: 48, Knee: 45, Elbow: 32 },
-    { week: 'Wk 4', Shoulder: 65, Knee: 60, Elbow: 45 },
-    { week: 'Wk 5', Shoulder: 78, Knee: 75, Elbow: 58 },
-    { week: 'Wk 6', Shoulder: 88, Knee: 85, Elbow: 70 },
-    { week: 'Wk 7', Shoulder: 95, Knee: 92, Elbow: 80 },
-    { week: 'Wk 8', Shoulder: 98, Knee: 95, Elbow: 88 },
+    { week: 'Wk 1', Elbow: 15, Knee: 10, Neck: 8 },
+    { week: 'Wk 2', Elbow: 30, Knee: 25, Neck: 20 },
+    { week: 'Wk 3', Elbow: 48, Knee: 45, Neck: 32 },
+    { week: 'Wk 4', Elbow: 65, Knee: 60, Neck: 45 },
+    { week: 'Wk 5', Elbow: 78, Knee: 75, Neck: 58 },
+    { week: 'Wk 6', Elbow: 88, Knee: 85, Neck: 70 },
+    { week: 'Wk 7', Elbow: 95, Knee: 92, Neck: 80 },
+    { week: 'Wk 8', Elbow: 98, Knee: 95, Neck: 88, Elbow_Projected: 98, Knee_Projected: 95, Neck_Projected: 88 },
+    { week: 'Wk 9', Elbow_Projected: 99, Knee_Projected: 97, Neck_Projected: 92 },
+    { week: 'Wk 10', Elbow_Projected: 100, Knee_Projected: 98, Neck_Projected: 95 },
+    { week: 'Wk 11', Elbow_Projected: 100, Knee_Projected: 99, Neck_Projected: 97 },
+    { week: 'Wk 12', Elbow_Projected: 100, Knee_Projected: 100, Neck_Projected: 99 },
   ];
 
   const sessionTrendData = [
@@ -87,12 +89,13 @@ export const Analytics: React.FC = () => {
         <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm h-[320px] flex flex-col">
           <div className="flex justify-between items-center mb-6">
             <div>
-              <h3 className="text-xs font-bold text-slate-800 font-sans">ROM Restoration Curve (%)</h3>
-              <p className="text-[10px] text-slate-400">Average joint range extension recovery speed by week</p>
+              <h3 className="text-xs font-bold text-slate-800 font-sans">ROM Restoration Curve & Predictions (%)</h3>
+              <p className="text-[10px] text-slate-400">Historical recovery vs Projected future trajectory</p>
             </div>
             <div className="flex space-x-3 text-[10px] font-mono font-bold text-slate-500">
-              <span className="flex items-center"><span className="h-2 w-2 rounded-full bg-blue-600 mr-1" />Shoulder</span>
+              <span className="flex items-center"><span className="h-2 w-2 rounded-full bg-blue-600 mr-1" />Elbow</span>
               <span className="flex items-center"><span className="h-2 w-2 rounded-full bg-sky-400 mr-1" />Knee</span>
+              <span className="flex items-center"><span className="h-2 w-2 rounded-full bg-emerald-400 mr-1" />Neck</span>
             </div>
           </div>
 
@@ -103,9 +106,12 @@ export const Analytics: React.FC = () => {
                 <XAxis dataKey="week" stroke="#94A3B8" tickLine={false} />
                 <YAxis stroke="#94A3B8" tickLine={false} domain={[0, 100]} />
                 <Tooltip contentStyle={{ backgroundColor: '#ffffff', border: '1px solid #E2E8F0', borderRadius: '12px' }} />
-                <Line type="monotone" dataKey="Shoulder" stroke="#2563EB" strokeWidth={3} dot={false} />
+                <Line type="monotone" dataKey="Elbow" stroke="#2563EB" strokeWidth={3} dot={false} />
+                <Line type="monotone" dataKey="Elbow_Projected" stroke="#2563EB" strokeWidth={2} strokeDasharray="4 4" dot={false} />
                 <Line type="monotone" dataKey="Knee" stroke="#0EA5E9" strokeWidth={3} dot={false} />
-                <Line type="monotone" dataKey="Elbow" stroke="#94A3B8" strokeWidth={1.5} strokeDasharray="4 4" dot={false} />
+                <Line type="monotone" dataKey="Knee_Projected" stroke="#0EA5E9" strokeWidth={2} strokeDasharray="4 4" dot={false} />
+                <Line type="monotone" dataKey="Neck" stroke="#10B981" strokeWidth={3} dot={false} />
+                <Line type="monotone" dataKey="Neck_Projected" stroke="#10B981" strokeWidth={2} strokeDasharray="4 4" dot={false} />
               </LineChart>
             </ResponsiveContainer>
           </div>
@@ -145,26 +151,23 @@ export const Analytics: React.FC = () => {
             <svg viewBox="0 0 200 200" className="w-36 h-36">
               {/* Simple stylized SVG Donut chart representation to ensure maximum responsiveness */}
               <circle cx="100" cy="100" r="70" fill="none" stroke="#F1F5F9" strokeWidth="20" />
-              {/* Shoulder Segment (45%) */}
+              {/* Elbow Segment (45%) */}
               <circle cx="100" cy="100" r="70" fill="none" stroke="#2563EB" strokeWidth="20" strokeDasharray="197 440" strokeDashoffset="0" transform="rotate(-90 100 100)" />
-              {/* Knee Segment (30%) */}
-              <circle cx="100" cy="100" r="70" fill="none" stroke="#0EA5E9" strokeWidth="20" strokeDasharray="131 440" strokeDashoffset="-197" transform="rotate(-90 100 100)" />
-              {/* Elbow Segment (15%) */}
-              <circle cx="100" cy="100" r="70" fill="none" stroke="#10B981" strokeWidth="20" strokeDasharray="66 440" strokeDashoffset="-328" transform="rotate(-90 100 100)" />
-              {/* Hip Segment (10%) */}
-              <circle cx="100" cy="100" r="70" fill="none" stroke="#F59E0B" strokeWidth="20" strokeDasharray="44 440" strokeDashoffset="-394" transform="rotate(-90 100 100)" />
+              {/* Knee Segment (35%) */}
+              <circle cx="100" cy="100" r="70" fill="none" stroke="#0EA5E9" strokeWidth="20" strokeDasharray="154 440" strokeDashoffset="-197" transform="rotate(-90 100 100)" />
+              {/* Neck Segment (20%) */}
+              <circle cx="100" cy="100" r="70" fill="none" stroke="#10B981" strokeWidth="20" strokeDasharray="88 440" strokeDashoffset="-351" transform="rotate(-90 100 100)" />
               <g className="text-center">
-                <text x="100" y="105" textAnchor="middle" className="text-sm font-extrabold fill-slate-800">Shoulder</text>
+                <text x="100" y="105" textAnchor="middle" className="text-sm font-extrabold fill-slate-800">Elbow</text>
                 <text x="100" y="120" textAnchor="middle" className="text-[9px] font-mono fill-slate-400">Lead Focus</text>
               </g>
             </svg>
           </div>
 
           <div className="grid grid-cols-2 gap-2 text-[10px] font-semibold text-slate-500 font-mono">
-            <span className="flex items-center"><span className="h-2 w-2 rounded-full bg-blue-600 mr-2" />Shoulder: 45%</span>
-            <span className="flex items-center"><span className="h-2 w-2 rounded-full bg-sky-400 mr-2" />Knee: 30%</span>
-            <span className="flex items-center"><span className="h-2 w-2 rounded-full bg-emerald-400 mr-2" />Elbow: 15%</span>
-            <span className="flex items-center"><span className="h-2 w-2 rounded-full bg-amber-400 mr-2" />Hip: 10%</span>
+            <span className="flex items-center"><span className="h-2 w-2 rounded-full bg-blue-600 mr-2" />Elbow: 45%</span>
+            <span className="flex items-center"><span className="h-2 w-2 rounded-full bg-sky-400 mr-2" />Knee: 35%</span>
+            <span className="flex items-center"><span className="h-2 w-2 rounded-full bg-emerald-400 mr-2" />Neck: 20%</span>
           </div>
         </div>
 

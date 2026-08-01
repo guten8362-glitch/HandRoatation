@@ -5,17 +5,17 @@
 
 import React from 'react';
 import { AppProvider, useApp } from './contexts/AppContext';
+import { VisionProvider } from './contexts/VisionContext';
 import { Sidebar } from './components/Sidebar';
 import { Header } from './components/Header';
 import { Dashboard } from './pages/Dashboard';
-import { Patients } from './pages/Patients';
-import { Assessment } from './pages/Assessment';
 import { LiveSession } from './pages/LiveSession';
-import { ExerciseLibrary } from './pages/ExerciseLibrary';
+import { PatientsList } from './pages/PatientsList';
+import { PatientRegistration } from './pages/PatientRegistration';
+import { PatientProfile } from './pages/PatientProfile';
 import { Reports } from './pages/Reports';
-import { Devices } from './pages/Devices';
+
 import { Analytics } from './pages/Analytics';
-import { Settings } from './pages/Settings';
 
 const AppContent: React.FC = () => {
   const { currentRoute } = useApp();
@@ -25,22 +25,19 @@ const AppContent: React.FC = () => {
     switch (currentRoute) {
       case 'dashboard':
         return <Dashboard />;
-      case 'patients':
-        return <Patients />;
-      case 'assessment':
-        return <Assessment />;
       case 'live-session':
         return <LiveSession />;
-      case 'exercise-library':
-        return <ExerciseLibrary />;
+      case 'patients-list':
+        return <PatientsList />;
+      case 'patient-registration':
+        return <PatientRegistration />;
+      case 'patient-profile':
+        return <PatientProfile />;
       case 'reports':
         return <Reports />;
-      case 'devices':
-        return <Devices />;
+
       case 'analytics':
         return <Analytics />;
-      case 'settings':
-        return <Settings />;
       default:
         return <Dashboard />;
     }
@@ -48,8 +45,8 @@ const AppContent: React.FC = () => {
 
   return (
     <div className="flex h-screen bg-[#F8FAFC] text-slate-800 font-sans overflow-hidden" id="app-workspace">
-      {/* Permanent Sidebar Left */}
-      <Sidebar />
+      {/* Sidebar Left - Hidden during Live Session to maximize screen space */}
+      {currentRoute !== 'live-session' && <Sidebar />}
 
       {/* Main Container Right */}
       <div className="flex-1 flex flex-col h-screen overflow-hidden" id="main-panel">
@@ -65,10 +62,14 @@ const AppContent: React.FC = () => {
   );
 };
 
-export default function App() {
+export const App: React.FC = () => {
   return (
-    <AppProvider>
-      <AppContent />
-    </AppProvider>
+    <VisionProvider>
+      <AppProvider>
+        <AppContent />
+      </AppProvider>
+    </VisionProvider>
   );
-}
+};
+
+export default App;

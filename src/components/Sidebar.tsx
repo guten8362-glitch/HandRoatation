@@ -8,15 +8,12 @@ import { useApp } from '../contexts/AppContext';
 import { PageRoute } from '../types';
 import {
   LayoutDashboard,
-  Users,
-  ClipboardCheck,
   Activity,
-  BookOpen,
   FileText,
   Cpu,
   TrendingUp,
-  Settings,
   HeartPulse,
+  Users,
 } from 'lucide-react';
 import { motion } from 'motion/react';
 
@@ -27,18 +24,15 @@ interface SidebarItem {
 }
 
 export const Sidebar: React.FC = () => {
-  const { currentRoute, setCurrentRoute, hospitalName, clinicianName } = useApp();
+  const { currentRoute, setCurrentRoute } = useApp();
 
   const sidebarItems: SidebarItem[] = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-    { id: 'patients', label: 'Patients', icon: Users },
-    { id: 'assessment', label: 'Clinical Assessment', icon: ClipboardCheck },
     { id: 'live-session', label: 'Live Session', icon: Activity },
-    { id: 'exercise-library', label: 'Exercise Library', icon: BookOpen },
+    { id: 'patients-list', label: 'Patients', icon: Users },
     { id: 'reports', label: 'Clinical Reports', icon: FileText },
-    { id: 'devices', label: 'IoT Devices', icon: Cpu },
     { id: 'analytics', label: 'Analytics', icon: TrendingUp },
-    { id: 'settings', label: 'Settings', icon: Settings },
+
   ];
 
   return (
@@ -50,7 +44,7 @@ export const Sidebar: React.FC = () => {
         </div>
         <div>
           <h1 className="text-xl font-bold tracking-tight text-slate-900 leading-none">
-            PhysioMotion
+            Angle Detection
           </h1>
           <p className="text-[10px] text-slate-400 font-mono tracking-widest uppercase mt-0.5">
             Clinical Suite
@@ -58,17 +52,11 @@ export const Sidebar: React.FC = () => {
         </div>
       </div>
 
-      {/* Hospital Node Detail */}
-      <div className="px-6 py-3 bg-[#F8FAFC] border-y border-slate-200">
-        <p className="text-[10px] text-slate-400 font-medium uppercase tracking-wider">Active Station</p>
-        <p className="text-xs font-semibold text-slate-600 truncate">{hospitalName}</p>
-      </div>
-
       {/* Navigation Links */}
       <nav className="flex-1 px-4 py-6 space-y-1 overflow-y-auto">
         <div className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-3 px-2">Clinical Menu</div>
         {sidebarItems.map((item) => {
-          const isActive = currentRoute === item.id;
+          const isActive = currentRoute === item.id || (item.id === 'patients-list' && (currentRoute === 'patient-profile' || currentRoute === 'patient-registration'));
           const Icon = item.icon;
 
           return (
@@ -89,18 +77,6 @@ export const Sidebar: React.FC = () => {
         })}
       </nav>
 
-      {/* Clinician Profile Node */}
-      <div className="p-4 mt-auto border-t border-slate-200 bg-white">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-full bg-slate-100 border-2 border-white shadow-sm flex items-center justify-center text-slate-600 font-bold text-xs uppercase shrink-0">
-            {clinicianName.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase() || 'RC'}
-          </div>
-          <div className="overflow-hidden">
-            <p className="text-sm font-semibold text-slate-900 truncate">{clinicianName}</p>
-            <p className="text-[10px] text-slate-500 font-medium">Orthopedics Lead</p>
-          </div>
-        </div>
-      </div>
     </aside>
   );
 };

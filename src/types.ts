@@ -5,33 +5,12 @@
 
 export type PageRoute =
   | 'dashboard'
-  | 'patients'
-  | 'assessment'
   | 'live-session'
-  | 'exercise-library'
   | 'reports'
   | 'devices'
-  | 'analytics'
-  | 'settings';
+  | 'analytics';
 
-export interface ESP32Sensor {
-  pitch: number;
-  roll: number;
-  yaw: number;
-}
 
-export interface ESP32Data {
-  deviceId: string;
-  timestamp: string;
-  battery: number;
-  signal: number;
-  sensor1: ESP32Sensor;
-  sensor2: ESP32Sensor;
-  jointAngle: number;
-  rom: number;
-  movement: 'UP' | 'DOWN' | 'STATIONARY' | 'HOLD';
-  exercise: string;
-}
 
 export interface JointMeasurement {
   date: string;
@@ -50,9 +29,12 @@ export interface ExerciseSession {
   maxAngle: number;
   minAngle: number;
   rom: number;
+  averageAngle?: number;
+  repData?: { time: string; angle: number }[];
   qualityScore: number; // 0-100 percentage
   painLevel: number;
   clinicianNotes: string;
+  activeSide?: string;
 }
 
 export interface PatientExercise {
@@ -65,6 +47,52 @@ export interface PatientExercise {
 }
 
 export interface Patient {
+  id: string;
+  full_name: string;
+  age: number;
+  gender: string;
+  height: number;
+  weight: number;
+  phone: string;
+  email: string;
+  mrn?: string;
+  primary_diagnosis: string;
+  affected_side: string;
+  referring_doctor: string;
+  assessment_date: string;
+  notes?: string;
+  sessions?: Session[];
+}
+
+export interface Assessment {
+  id: string;
+  exercise_name: string;
+  duration: number;
+  rom: number;
+  max_angle: number;
+  min_angle: number;
+  avg_angle: number;
+  quality_score: number;
+  compensation_events: number;
+  reps: number;
+  speed: string;
+  feedback_summary: string;
+}
+
+export interface Session {
+  id: string;
+  patient_id: string;
+  date: string;
+  doctor_notes?: string;
+  recommendations?: string;
+  next_review_date?: string;
+  overall_score: number;
+  assessments: Assessment[];
+  interpretation?: string;
+}
+
+// Deprecated App Context Type (from earlier phases)
+export interface PatientDeprecated {
   id: string;
   name: string;
   age: number;
@@ -103,17 +131,4 @@ export interface PhysicalExercise {
   instructions: string[];
   precautions: string[];
   category: 'Shoulder' | 'Elbow' | 'Neck' | 'Hip' | 'Knee' | 'Ankle' | 'Wrist';
-}
-
-export interface DeviceConfig {
-  id: string;
-  name: string;
-  macAddress: string;
-  battery: number;
-  signal: number;
-  status: 'Connected' | 'Disconnected' | 'Calibrating';
-  sensorHealth: 'Healthy' | 'Degraded' | 'Faulty';
-  firmwareVersion: string;
-  lastSync: string;
-  calibrationOffset: number;
 }
