@@ -279,6 +279,12 @@ def acknowledge_event(event_id: int, ack_in: AcknowledgementCreate, db: Session 
     logger.info(f"Event {event_id} acknowledged by {ack_in.acknowledged_by}")
     return {"status": "success", "event_id": event_id}
 
+@app.post("/api/v1/alerts/acknowledge")
+def acknowledge_all_alerts():
+    alert_engine.acknowledge_all_alerts()
+    logger.info("All active alerts acknowledged and siren silenced.")
+    return {"status": "success", "message": "All active alerts acknowledged"}
+
 @app.post("/api/v1/controls/override")
 def control_override(
     pose: str = Body(None),

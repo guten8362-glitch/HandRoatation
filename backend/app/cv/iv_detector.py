@@ -26,9 +26,7 @@ class IVCannulaDetector:
         self.state_confidence = 0.95
         
         # User defined manual IV ROI wireframe polygon [[x1, y1], [x2, y2], [x3, y3], [x4, y4]]
-        self.custom_iv_roi_polygon: Optional[List[List[float]]] = [
-            [0.20, 0.45], [0.35, 0.45], [0.35, 0.65], [0.20, 0.65]
-        ]
+        self.custom_iv_roi_polygon: Optional[List[List[float]]] = None
         
         # Initialize MediaPipe Hands if available
         self.mp_hands = None

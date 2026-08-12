@@ -65,49 +65,44 @@ class MaskDetector:
                         max_area = area
                         best_contour = cnt
                         
-            if best_contour is not None:
+            nose = face_landmarks.get("nose") if face_landmarks else None
+            neck = face_landmarks.get("neck") if face_landmarks else None
+
+            # Only evaluate mask if a green contour is found AND face/neck landmark is present near contour
+            if best_contour is not None and nose and nose != (0.0, 0.0):
                 (cx, cy), radius = cv2.minEnclosingCircle(best_contour)
-                mark_point = {
-                    "x": float(cx / w),
-                    "y": float(cy / h),
-                    "radius": int(radius),
-                    "found": True,
-                    "label": "O2 MASK MARK POINT"
-                }
+                nx, ny = nose[0] * w, nose[1] * h
                 
-                # Check nose landmark for face alignment
-                nose = face_landmarks.get("nose") if face_landmarks else None
+                dx = abs(cx - nx)
+                dy = cy - ny # Positive if mask is below nose (towards neck/chest)
+                dist_px = float(np.hypot(dx, dy))
                 
-                if nose and nose != (0.0, 0.0):
-                    nx, ny = nose[0] * w, nose[1] * h
+                # Ignore green contours that are far away from face (e.g. green bedsheets, pillows)
+                if dist_px < 180 and dx < 100:
+                    mark_point = {
+                        "x": float(cx / w),
+                        "y": float(cy / h),
+                        "radius": int(radius),
+                        "found": True,
+                        "label": "O2 MASK MARK POINT"
+                    }
                     
-                    dx = abs(cx - nx)
-                    dy = cy - ny # Positive if mask is below nose (towards neck/chest)
-                    
-                    # Strict face alignment thresholds:
-                    # Correctly worn: mask is centered near nose/mouth (dy between -20px and +45px, dx < 40px)
                     if -30 <= dy <= 45 and dx <= 45:
                         oxygen_state = "correctly_worn"
                         nebulizer_state = "ON"
-                    elif dy > 45:
-                        # Mask is hanging down at neck or upper chest level (as seen in photo)
+                    elif 45 < dy <= 120:
                         oxygen_state = "hanging_neck"
                         nebulizer_state = "OFF"
                     else:
-                        # Mask shifted sideways
                         oxygen_state = "partially_removed"
                         nebulizer_state = "OFF"
                 else:
-                    # Nose not clearly visible in frame - evaluate normalized height ratio
-                    if (cy / h) > 0.65: # Mask is low in frame (chest/neck level)
-                        oxygen_state = "hanging_neck"
-                        nebulizer_state = "OFF"
-                    else:
-                        oxygen_state = "correctly_worn"
-                        nebulizer_state = "ON"
+                    # Green contour is on bedsheet/pillow away from face - ignore false positive
+                    oxygen_state = "correctly_worn"
+                    nebulizer_state = "ON"
             else:
-                oxygen_state = "removed"
-                nebulizer_state = "OFF"
+                oxygen_state = "correctly_worn" if not nose or nose == (0.0, 0.0) else "removed"
+                nebulizer_state = "ON" if oxygen_state == "correctly_worn" else "OFF"
 
         except Exception as e:
             print(f"Error in mask detection: {e}")

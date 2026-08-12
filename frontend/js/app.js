@@ -182,6 +182,10 @@ class ZeroLatencyTelemetryApp {
                     clearTimeout(this.voiceDelayTimer);
                     this.voiceDelayTimer = null;
                 }
+                fetch("/api/v1/alerts/acknowledge", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" }
+                }).catch(err => console.error("Error silencing alarm on backend:", err));
             });
         }
     }
@@ -655,20 +659,25 @@ class ZeroLatencyTelemetryApp {
             if (alertBanner) alertBanner.style.display = "flex";
             if (alertBannerText) alertBannerText.innerText = (state.status_message || "EMERGENCY SAFETY BREACH DETECTED").toUpperCase();
             
-            // Siren audio sound plays INSTANTLY with 0ms latency
-            this.startSiren();
+            // Siren audio sound plays INSTANTLY if not manually silenced
+            if (!this.alarmSilenced) {
+                this.startSiren();
+            } else {
+                this.stopSiren();
+            }
             
             // Voice announcement has a deliberate 3.0s latency delay (must persist continuously for 3s before speaking)
             const alertMsg = state.status_message || "Emergency safety alert!";
-            if (!this.voiceDelayTimer && this.lastSpokenMsg !== alertMsg) {
+            if (!this.voiceDelayTimer && this.lastSpokenMsg !== alertMsg && !this.alarmSilenced) {
                 this.voiceDelayTimer = setTimeout(() => {
-                    this.speakVoiceAlert(alertMsg);
+                    if (!this.alarmSilenced) this.speakVoiceAlert(alertMsg);
                     this.voiceDelayTimer = null;
                 }, 3000); // 3.0 second voice latency delay
             }
         } else {
             if (alertBanner) alertBanner.style.display = "none";
             this.stopSiren();
+            this.alarmSilenced = false; // Reset silenced flag when status returns to safe
             
             // Cancel pending voice timer if alert clears before 3.0s
             if (this.voiceDelayTimer) {

@@ -195,13 +195,15 @@ class CVPipeline:
                 o2_state, neb_state, mask_mark_point = mask_detector.detect_masks(frame, face_landmarks=joints)
                 iv_analysis = iv_detector.detect_tampering(frame, joints, patient_status)
             else:
-                patient_status = "outside"
-                o2_state, neb_state, mask_mark_point = mask_detector.detect_masks(frame, face_landmarks=joints)
+                patient_status = "empty_bed"
+                o2_state = "correctly_worn"
+                neb_state = "ON"
+                mask_mark_point = {"x": 0.0, "y": 0.0, "radius": 0, "found": False}
                 iv_analysis = {"iv_state": "SAFE", "iv_hand": self.current_state["iv_hand"]}
         except Exception as e:
-            patient_status = "outside"
-            o2_state = "removed"
-            neb_state = "OFF"
+            patient_status = "empty_bed"
+            o2_state = "correctly_worn"
+            neb_state = "ON"
             mask_mark_point = {"x": 0.0, "y": 0.0, "radius": 0, "found": False}
             iv_analysis = {"iv_state": "SAFE", "iv_hand": self.current_state["iv_hand"]}
         

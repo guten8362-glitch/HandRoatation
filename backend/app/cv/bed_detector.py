@@ -61,7 +61,7 @@ class BedDetector:
 
     def check_overlap(self, person_box: list[int], bed_id: str, width: int, height: int) -> float:
         """
-        Calculates the ratio of the person box that overlaps with the Bed ROI.
+        Calculates the ratio of the person box that overlaps with the Bed ROI polygon.
         person_box is [x1, y1, x2, y2] in pixels.
         Returns overlap percentage (0.0 to 1.0).
         """
@@ -70,18 +70,18 @@ class BedDetector:
         
         # Get bed polygon in pixel coordinates
         bed_poly = self.get_roi_pixel_polygon(bed_id, width, height)
-        bx1, by1 = np.min(bed_poly, axis=0)
-        bx2, by2 = np.max(bed_poly, axis=0)
         
-        # Calculate intersection area (assuming rectangular approximation for ROI overlap ratio)
-        ix1 = max(px1, bx1)
-        iy1 = max(py1, by1)
-        ix2 = min(px2, bx2)
-        iy2 = min(py2, by2)
+        # Create mask of person box
+        mask_box = np.zeros((height, width), dtype=np.uint8)
+        cv2.rectangle(mask_box, (px1, py1), (px2, py2), 255, -1)
         
-        if ix2 > ix1 and iy2 > iy1:
-            intersection_area = (ix2 - ix1) * (iy2 - iy1)
-            return intersection_area / person_area
-        return 0.0
+        # Create mask of bed polygon
+        mask_bed = np.zeros((height, width), dtype=np.uint8)
+        cv2.fillPoly(mask_bed, [bed_poly], 255)
+        
+        intersection = cv2.bitwise_and(mask_box, mask_bed)
+        intersection_area = np.count_nonzero(intersection)
+        
+        return float(intersection_area / person_area)
 
 bed_detector = BedDetector()

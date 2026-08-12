@@ -65,17 +65,18 @@ class PoseEstimator:
         Returns one of: lying, sitting, sitting_edge, standing, outside
         """
         if not joints:
-            return "lying" # default fallback
+            return "lying"
             
         try:
-            # Get Bed ROI coordinates (normalized 0-1)
-            roi = bed_detector.get_roi_polygon(bed_id)
-            roi_xs = [pt[0] for pt in roi]
-            roi_ys = [pt[1] for pt in roi]
+            # Get Bed ROI polygon (normalized 0-1 coords)
+            roi_norm = bed_detector.get_roi_polygon(bed_id)
+            roi_poly_np = np.array(roi_norm, dtype=np.float32)
             
-            bed_left, bed_right = min(roi_xs), max(roi_xs)
-            bed_top, bed_bottom = min(roi_ys), max(roi_ys)
-            
+            def is_pt_in_bed_poly(pt: tuple) -> bool:
+                if pt[0] <= 0 or pt[1] <= 0:
+                    return False
+                return cv2.pointPolygonTest(roi_poly_np, (float(pt[0]), float(pt[1])), False) >= 0
+
             # Key joints
             nose = joints.get("nose", (0.0, 0.0))
             neck = joints.get("neck", (0.0, 0.0))
@@ -98,27 +99,21 @@ class PoseEstimator:
             if not valid_joints:
                 return "lying"
                 
-            joints_inside = sum(1 for jx, jy in valid_joints if bed_left <= jx <= bed_right and bed_top <= jy <= bed_bottom)
+            joints_inside = sum(1 for pt in valid_joints if is_pt_in_bed_poly(pt))
             inside_ratio = joints_inside / len(valid_joints)
             
-            # Check specifically for leg/ankle placement outside bed ROI or on floor
+            # Check ankle / leg position relative to exact bed boundary polygon
             l_ankle_valid = (l_ankle[0] > 0 and l_ankle[1] > 0)
             r_ankle_valid = (r_ankle[0] > 0 and r_ankle[1] > 0)
-            l_knee_valid = (l_knee[0] > 0 and l_knee[1] > 0)
-            r_knee_valid = (r_knee[0] > 0 and r_knee[1] > 0)
             
-            l_ankle_outside = l_ankle_valid and not (bed_left <= l_ankle[0] <= bed_right and bed_top <= l_ankle[1] <= bed_bottom)
-            r_ankle_outside = r_ankle_valid and not (bed_left <= r_ankle[0] <= bed_right and bed_top <= r_ankle[1] <= bed_bottom)
+            l_ankle_outside = l_ankle_valid and not is_pt_in_bed_poly(l_ankle)
+            r_ankle_outside = r_ankle_valid and not is_pt_in_bed_poly(r_ankle)
+            leg_outside = l_ankle_outside or r_ankle_outside
             
-            # Leg out if ankle is past bed bottom edge (floor), or outside bed left/right sides
-            leg_on_floor = l_ankle_outside or r_ankle_outside or \
-                           (l_ankle_valid and l_ankle[1] > bed_bottom - 0.05) or \
-                           (r_ankle_valid and r_ankle[1] > bed_bottom - 0.05) or \
-                           (l_knee_valid and l_knee[1] > bed_bottom) or \
-                           (r_knee_valid and r_knee[1] > bed_bottom)
-            
-            # 1. OUTSIDE BED (If more than 70% of the body is outside the bed ROI)
-            if inside_ratio < 0.3:
+            hip_inside = is_pt_in_bed_poly(hip_center) if (hip_center[0] > 0 and hip_center[1] > 0) else True
+
+            # 1. OUTSIDE BED (If hips are outside bed ROI AND inside_ratio < 0.4)
+            if not hip_inside and inside_ratio < 0.4:
                 return "outside"
                 
             # Compute trunk/spine angle relative to vertical (y-axis)
@@ -129,22 +124,17 @@ class PoseEstimator:
             angle_rad = math.atan2(abs(dx), abs(dy))
             angle_deg = math.degrees(angle_rad) # 0 is vertical, 90 is horizontal
             
-            # 2. STANDING (Vertical torso, feet firmly on the ground below the bed)
-            if angle_deg < 30 and (leg_on_floor or ankle_center[1] > bed_bottom - 0.05):
-                if inside_ratio < 0.6:
-                    return "standing"
+            # 2. STANDING (Vertical torso, feet outside bed ROI)
+            if angle_deg < 30 and leg_outside and not hip_inside:
+                return "standing"
             
-            # 3. LEG OUT ON FLOOR / SITTING AT EDGE
-            # If any leg/ankle is on the floor/outside bed ROI, or hips are near bed boundary
-            is_near_horizontal_edge = (abs(hip_center[1] - bed_bottom) < 0.15) or (abs(hip_center[1] - bed_top) < 0.15)
-            is_near_vertical_edge = (abs(hip_center[0] - bed_left) < 0.15) or (abs(hip_center[0] - bed_right) < 0.15)
-            
-            if leg_on_floor or is_near_horizontal_edge or is_near_vertical_edge or inside_ratio < 0.8:
+            # 3. LEG OUT / SITTING AT EDGE (Leg outside bed boundary or hips near boundary while sitting)
+            if leg_outside or (not hip_inside and angle_deg < 60):
                 if angle_deg < 65:
                     return "sitting_edge"
                     
-            # 4. SITTING
-            if angle_deg < 45:
+            # 4. SITTING (Inside bed ROI with upright posture)
+            if angle_deg < 45 and inside_ratio >= 0.5:
                 return "sitting"
                 
             # 5. LYING ON THE BED / SLEEPING

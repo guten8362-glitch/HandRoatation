@@ -200,6 +200,9 @@ class AlertEngine:
         elif patient_state == "sitting_edge":
             dashboard_color = "orange"
             status_message = f"🚨 Patient at Bed Edge (Countdown: {bed_countdown}s)"
+        elif patient_state == "empty_bed":
+            dashboard_color = "green"
+            status_message = "Bed Empty - Monitoring Standby"
         else:
             dashboard_color = "green"
             status_message = "Patient Safe & Normal"
@@ -222,5 +225,14 @@ class AlertEngine:
         self.acknowledged_alerts.add(alert_type)
         if alert_type == "HELP_CALL":
             self.help_call_triggered = False
+
+    def acknowledge_all_alerts(self):
+        """Acknowledges all active alerts immediately, silencing the siren."""
+        self.acknowledged_alerts.update([
+            "BED_EXIT", "OXYGEN_REMOVED", "NEBULIZER_REMOVED",
+            "IV_REMOVAL_ATTEMPT", "IV_GRIPPING", "IV_TOUCHING",
+            "CRITICAL", "HELP_CALL"
+        ])
+        self.help_call_triggered = False
 
 alert_engine = AlertEngine()
