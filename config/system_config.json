@@ -1,0 +1,76 @@
+{
+  "project_name": "Smart Patient Safety Monitoring System",
+  "fps_target": 30,
+  "simulation_mode": false,
+  "bed_exit_duration_sec": 2.0,
+  "oxygen_mask_removal_duration_sec": 5.0,
+  "iv_touch_warning_sec": 2.0,
+  "iv_config": {
+    "iv_hand": "left",
+    "iv_roi_margin": 0.15
+  },
+  "hsv_green_mask": {
+    "lower": [
+      35,
+      40,
+      40
+    ],
+    "upper": [
+      85,
+      255,
+      255
+    ]
+  },
+  "default_bed_roi": [
+    [
+      0.15400552486187846,
+      0.13432835820895522
+    ],
+    [
+      0.8280386740331491,
+      0.21166892808683854
+    ],
+    [
+      0.8549723756906077,
+      0.7204884667571235
+    ],
+    [
+      0.1319060773480663,
+      0.8887381275440976
+    ]
+  ],
+  "default_iv_roi": [
+    [
+      0.2,
+      0.45
+    ],
+    [
+      0.35,
+      0.45
+    ],
+    [
+      0.33908839779005523,
+      0.6594301221166893
+    ],
+    [
+      0.20303867403314918,
+      0.6445047489823609
+    ]
+  ],
+  "confidence_thresholds": {
+    "yolo": 0.5,
+    "pose": 0.5,
+    "hands": 0.5
+  },
+  "alert_priorities": {
+    "IV_CANULA_REMOVED": "CRITICAL",
+    "IV_REMOVAL_ATTEMPT": "CRITICAL",
+    "IV_GRIPPING": "HIGH",
+    "IV_TOUCHING": "MEDIUM",
+    "CRITICAL": "CRITICAL",
+    "BED_EXIT": "HIGH",
+    "BED_EDGE": "MEDIUM",
+    "OXYGEN_REMOVED": "HIGH",
+    "NEBULIZER_REMOVED": "MEDIUM"
+  }
+}

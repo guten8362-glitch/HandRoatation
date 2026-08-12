@@ -1,183 +1,129 @@
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>NeuraSafe - Advanced ICU Telemetry Center</title>
-    <!-- Fonts & Icons -->
-    <link
-        href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;700&display=swap"
-        rel="stylesheet">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="mobile-web-app-capable" content="yes">
+    <title>NeuraSafe AI - Tablet Telemetry & Wireframe Monitor</title>
+
+    <!-- Google Fonts & Icons -->
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
     <link href="https://fonts.googleapis.com/icon?family=Material+Icons+Round" rel="stylesheet">
-    <!-- Custom CSS -->
-    <link rel="stylesheet" href="css/style.css?v=3.0">
+
+    <!-- Tablet Optimized CSS -->
+    <link rel="stylesheet" href="css/style.css?v=10.0">
 </head>
+<body class="screen-only-body tablet-mode">
 
-<body class="telemetry-theme camera-only-mode">
-    <!-- Ambient Radial Glows -->
-    <div class="holographic-bg"></div>
-    <div class="aurora-green" id="ambient-glow"></div>
-
-    <!-- Center Camera Screen Container -->
-    <div class="center-camera-wrapper">
-        <div class="viewport-card" id="main-feed-card">
-            <!-- Offscreen Webcam Stream Video Element -->
-            <video id="webcam-video" autoplay playsinline muted style="display:none;"></video>
-
-            <!-- The Video Canvas -->
-            <div class="hologram-viewport-container">
-                <canvas id="video-canvas" width="640" height="480"></canvas>
-                
-                <!-- Voice Visualizer Waveform Canvas -->
-                <canvas id="voice-visualizer" width="640" height="60" style="display:none;"></canvas>
-
-                <!-- Silent placeholder while connecting -->
-                <div class="feed-placeholder" id="feed-loader">
-                    <div class="pulse-ring"></div>
-                    <p>INITIALIZING FEED STREAM...</p>
-                </div>
+    <!-- Tablet Header Bar -->
+    <header class="minimal-header glass-card">
+        <div class="header-left">
+            <span class="material-icons-round brand-icon">security</span>
+            <div class="brand-text">
+                <h2>NEURASAFE AI</h2>
+                <span>Bed-01 (PT-9042) • ICU Telemetry</span>
             </div>
         </div>
-    </div>
 
-    <!-- Floating Controls Drawer at the Bottom -->
-    <div class="floating-settings-drawer">
-        <div class="drawer-handle">
-            <span class="material-icons-round">settings</span>
-            <span class="handle-text">CONTROLS</span>
+        <div class="header-center">
+            <div class="status-pill green" id="patient-status-pill">
+                <span class="status-dot" id="status-dot"></span>
+                <span id="status-text">PATIENT SAFE</span>
+            </div>
         </div>
-        <div class="drawer-content">
 
-            <!-- Column 1: Brand -->
-            <div class="drawer-group brand-group">
-                <span class="material-icons-round brand-orb">security</span>
-                <div class="brand-info">
-                    <h4>NeuraSafe AI</h4>
-                    <span>Live Tracking</span>
-                </div>
+        <div class="header-right">
+            <!-- Camera Zoom Control Group -->
+            <div class="zoom-controls-group">
+                <button class="zoom-btn" id="zoom-out-btn" title="Zoom Out Camera">-</button>
+                <span class="zoom-level-badge" id="zoom-level-badge">1.0x</span>
+                <button class="zoom-btn" id="zoom-in-btn" title="Zoom In Camera">+</button>
             </div>
 
-            <!-- Column 2: Pose Override -->
-            <div class="control-section" id="override-controls">
-                <span class="section-label">Pose Override</span>
-                <div class="deck-buttons" id="pose-buttons">
-                    <button class="deck-btn active" data-pose="auto">Auto AI</button>
-                    <button class="deck-btn" data-pose="sleeping">Sleeping</button>
-                    <button class="deck-btn" data-pose="lying">Lying</button>
-                    <button class="deck-btn" data-pose="sitting">Sitting</button>
-                    <button class="deck-btn" data-pose="sitting_edge">Edge</button>
-                    <button class="deck-btn" data-pose="standing">Standing</button>
-                    <button class="deck-btn" data-pose="outside">Outside</button>
-                </div>
-            </div>
+            <!-- Camera Selection / Flip Button for Dual-Camera Tablets -->
+            <button class="tool-toggle-btn" id="switch-cam-btn" title="Switch between Front, Rear, or Secondary Tablet Cameras">
+                <span class="material-icons-round">flip_camera_ios</span>
+                <span id="cam-switch-text">SWITCH CAM</span>
+            </button>
 
-            <!-- Column 3: O2 Override -->
-            <div class="control-section">
-                <span class="section-label">O2 Override</span>
-                <div class="deck-buttons" id="o2-buttons">
-                    <button class="deck-btn active" data-o2="auto">Auto AI</button>
-                    <button class="deck-btn" data-o2="correctly_worn">On Face</button>
-                    <button class="deck-btn" data-o2="partially_removed">Slipped</button>
-                    <button class="deck-btn" data-o2="hanging_neck">On Neck</button>
-                    <button class="deck-btn" data-o2="removed">Removed</button>
-                </div>
-            </div>
+            <!-- Night Vision IR Toggle -->
+            <button class="tool-toggle-btn" id="night-vision-btn" title="Toggle IR Night Vision Mode">
+                <span class="material-icons-round">bedtime</span>
+                <span id="nv-btn-text">NIGHT VISION</span>
+            </button>
 
-            <!-- Column 4: Nebulizer Toggles -->
-            <div class="control-section toggles">
-                <span class="section-label">Nebulizer</span>
-                <div class="deck-toggle">
-                    <label class="switch">
-                        <input type="checkbox" id="neb-treatment-toggle" checked>
-                        <span class="slider round"></span>
-                    </label>
-                    <span class="control-label">Treatment Active</span>
-                </div>
-                <div class="deck-toggle">
-                    <label class="switch">
-                        <input type="checkbox" id="neb-mask-toggle" checked>
-                        <span class="slider round"></span>
-                    </label>
-                    <span class="control-label">Mask On</span>
-                </div>
-            </div>
+            <!-- Fullscreen Tablet Toggle -->
+            <button class="tool-toggle-btn" id="fullscreen-btn" title="Toggle Fullscreen Tablet Mode">
+                <span class="material-icons-round" id="fullscreen-icon">fullscreen</span>
+            </button>
 
-            <!-- Column 5: Voice & Night Controls -->
-            <div class="control-section toggles">
-                <span class="section-label">Voice &amp; Vision</span>
-                <div class="deck-toggle">
-                    <label class="switch">
-                        <input type="checkbox" id="talkback-toggle">
-                        <span class="slider round"></span>
-                    </label>
-                    <span class="control-label">Talk-Back TTS</span>
-                </div>
-                <div class="tts-lang-selector">
-                    <button class="tts-lang-btn active" data-lang="en" title="Speak in English">🇬🇧 EN</button>
-                    <button class="tts-lang-btn" data-lang="ta" title="தமிழில் பேசு">🇮🇳 தமிழ்</button>
-                </div>
-                <div class="deck-toggle">
-                    <label class="switch">
-                        <input type="checkbox" id="lights-off-toggle">
-                        <span class="slider round"></span>
-                    </label>
-                    <span class="control-label">Night Vision</span>
-                </div>
-                <div class="deck-toggle">
-                    <label class="switch">
-                        <input type="checkbox" id="intercom-toggle">
-                        <span class="slider round"></span>
-                    </label>
-                    <span class="control-label">Mic Intercom</span>
-                </div>
-            </div>
+            <!-- Wireframe Bed ROI Drag Button -->
+            <button class="tool-toggle-btn" id="wireframe-edit-btn" title="Drag and set bed wireframe size manually on screen">
+                <span class="material-icons-round">crop_free</span>
+                <span id="wireframe-btn-text">BED WIREFRAME</span>
+            </button>
 
-            <!-- Column 6: Buzzer -->
-            <div class="drawer-group buzzer-group">
-                <button id="mute-buzzer-btn" class="glow-audio-btn">
-                    <span class="material-icons-round">volume_up</span>
-                    <span class="btn-text">BUZZER ON</span>
-                </button>
-            </div>
+            <!-- Wireframe IV Cannula ROI Drag Button -->
+            <button class="tool-toggle-btn" id="iv-wireframe-edit-btn" title="Drag and set IV cannula safety wireframe size manually on screen">
+                <span class="material-icons-round">vaccines</span>
+                <span id="iv-wireframe-btn-text">IV WIREFRAME</span>
+            </button>
 
+            <!-- Audio Siren Sound Button -->
+            <button class="sound-toggle-btn active" id="audio-sound-btn" title="Toggle Emergency Siren Sound">
+                <span class="material-icons-round" id="sound-icon">volume_up</span>
+                <span id="sound-label">SIREN ON</span>
+            </button>
+
+            <div class="cam-indicator">
+                <span class="live-dot"></span>
+                <span id="camera-mode-text">LIVE (<span id="fps-val">30</span> FPS)</span>
+            </div>
+            <div class="clock" id="clock">00:00:00</div>
         </div>
-    </div>
+    </header>
 
-    <!-- Hidden elements required by existing app.js logic to prevent reference errors -->
-    <div style="display:none;">
-        <div id="clock"></div>
-        <div id="critical-overlay"></div>
-        <div id="hud-pose"></div>
-        <div id="hud-occupancy"></div>
-        <div id="hud-o2"></div>
-        <div id="hud-nebulizer"></div>
-        <div id="confidence-fill"></div>
-        <div id="hud-confidence-val"></div>
-        <div id="patient-safety-badge"></div>
-        <div id="o2-icon-box"></div>
-        <div id="neb-icon-box"></div>
-        <div id="camera-fps"></div>
-        <div id="camera-latency"></div>
-        <div id="push-banner"></div>
-        <div id="push-banner-title"></div>
-        <div id="push-banner-body"></div>
-        <div id="phone-notifs"></div>
-        <div id="phone-vitals-status-box"></div>
-        <div id="phone-patient-state"></div>
-        <div id="patient-safety-orb"></div>
-        <div id="overall-status-badge"></div>
-        <div id="overall-status-text"></div>
-        <div id="snapshot-modal"></div>
-        <div id="modal-snapshot-img"></div>
-        <div id="modal-alert-type"></div>
-        <div id="modal-alert-time"></div>
-        <div id="modal-alert-desc"></div>
-        <button id="close-modal-btn"></button>
-    </div>
+    <!-- Main Viewport Display: Direct Video + Overlay Canvas -->
+    <main class="full-screen-container glass-card" id="viewport-container">
+        <!-- Direct 0ms Hardware Video Feed -->
+        <video id="webcam-video" autoplay playsinline muted></video>
 
-    <!-- App JS -->
-    <script src="js/app.js?v=4.1"></script>
+        <!-- Precision AI Telemetry & Interactive Wireframe Drag Overlay Canvas -->
+        <canvas id="video-canvas" width="1280" height="720"></canvas>
+
+        <!-- Camera Loader -->
+        <div class="cam-loader" id="cam-loader">
+            <div class="pulse-ring"></div>
+            <p id="loader-msg">CONNECTING ZERO-LATENCY TELEMETRY STREAM...</p>
+        </div>
+
+        <!-- Audio Enable Prompt Banner -->
+        <div class="audio-enable-banner" id="audio-enable-banner">
+            <span class="material-icons-round">volume_up</span>
+            <span>TAP SCREEN TO ENABLE AUDIBLE EMERGENCY SIREN</span>
+        </div>
+
+        <!-- Wireframe Edit Floating Instruction Toast -->
+        <div class="wireframe-instruction-toast" id="wireframe-toast" style="display: none;">
+            <span class="material-icons-round">open_with</span>
+            <span id="toast-instruction-text">DRAG INSIDE SHAPE TO MOVE ENTIRE WIREFRAME • DRAG CORNERS TO RESHAPE</span>
+            <button class="toast-preset-btn" id="reset-wireframe-preset-btn">RESET DEFAULT</button>
+        </div>
+
+        <!-- Emergency Alert Banner with Silence Button -->
+        <div class="alert-banner" id="alert-banner" style="display: none;">
+            <span class="material-icons-round alert-icon">warning</span>
+            <span id="alert-banner-text">EMERGENCY ALERT DETECTED</span>
+            <button class="silence-alarm-btn" id="silence-alarm-btn">
+                <span class="material-icons-round">volume_off</span>
+                <span>SILENCE ALARM</span>
+            </button>
+        </div>
+    </main>
+
+    <!-- Application Script -->
+    <script src="js/app.js?v=10.0"></script>
 </body>
-
 </html>
